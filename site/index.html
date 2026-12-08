@@ -81,9 +81,6 @@ nav.jump a[aria-current=page]{background:var(--ink);color:var(--paper)}
 .rvhead .p span{display:block;font-size:14px;color:#b9c4b4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rvhead .p b{font:800 32px/1 Archivo,sans-serif}
 .rvhead .mid{text-align:center;font-size:13px;color:#b9c4b4;max-width:12em}
-.rvhead .er{margin-top:6px;font-size:14px!important;color:#d9e0d4!important;white-space:normal!important}
-.rvhead .er b.est{font:800 18px/1 Archivo,sans-serif}
-.rvhead .er .d{font-weight:700;font-size:13px}.rvhead .er .d.up{color:#8fd6a8}.rvhead .er .d.dn{color:#f5a27c}
 .rvhead .mid strong{display:block;font:800 18px/1.1 Archivo,sans-serif;color:var(--on-felt)}
 .rvcoach{min-height:120px}
 .rvcoach .cls{display:flex;align-items:center;gap:10px;font:700 19px/1.25 Archivo,sans-serif;margin:0 0 6px}
@@ -130,7 +127,7 @@ nav.jump a[aria-current=page]{background:var(--ink);color:var(--paper)}
         <div class="coach rvcoach" aria-live="polite"><div id="rvSay">Loading the analysis…</div><div class="row" id="rvActs"></div></div>
         <div class="keys" id="rvKeys"></div>
         <div class="mlist" id="rvMoves" aria-label="Moves"></div>
-        <details class="qual"><summary>Move quality, move by move counts</summary><table id="rvQual"></table><p class="rvnote">Accuracy uses the open lichess formula (win chances lost per move), so it won't match chess.com's number exactly.</p><p class="rvnote">"Played like" is a rough rating estimate for this one game, from the average centipawn loss. It's scaled so that across your games since the low, the estimates average out to the players' real ratings. One game is a small sample, so expect it to jump around: the trend over many games means more.</p></details>
+        <details class="qual"><summary>Move quality, move by move counts</summary><table id="rvQual"></table><p class="rvnote">Accuracy uses the open lichess formula (win chances lost per move), so it won't match chess.com's number exactly.</p></details>
         <details class="qual" id="colBox"><summary>Badge colours</summary><div class="cols" id="rvCols"></div></details>
       </div>
     </div>
@@ -290,9 +287,9 @@ td .act button,td .act a{min-height:36px;padding:4px 10px;border-radius:8px;bord
 </style>
 <section class="band view" id="games">
   <div class="wrap">
-    <div class="lead"><div><h2>Your 10|0 games</h2><p>Review opens the full engine review. "Played like" is a rough rating estimate for that game, with the difference from your actual rating. "Plan" shows how long you stayed on your London plan; Fix takes you to that moment in the opening trainer.</p></div>
+    <div class="lead"><div><h2>Your 10|0 games</h2><p>Review opens the full engine review. "Plan" shows how long you stayed on your London plan; Fix takes you to that moment in the opening trainer.</p></div>
       <div class="filters"><select id="fside" aria-label="Colour"><option value="">Both colours</option><option value="w">White</option><option value="b">Black</option></select><select id="fres" aria-label="Result"><option value="">All results</option><option value="W">Wins</option><option value="L">Losses</option><option value="D">Draws</option></select></div></div>
-    <div class="scroll"><table class="stack" id="gtable"><thead><tr><th>Date</th><th>Side</th><th>Opponent</th><th>Result</th><th>Opening</th><th>Plan</th><th class="n">Accuracy</th><th class="n" title="Estimated rating for that game, and the difference from your actual rating">Played like</th><th class="n">Errors</th><th class="n">Clock left</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
+    <div class="scroll"><table class="stack" id="gtable"><thead><tr><th>Date</th><th>Side</th><th>Opponent</th><th>Result</th><th>Opening</th><th>Plan</th><th class="n">Accuracy</th><th class="n">Errors</th><th class="n">Clock left</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
     <p style="margin-top:14px"><button type="button" class="btn" id="more">Show more games</button></p>
   </div>
 </section>
