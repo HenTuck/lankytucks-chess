@@ -21,6 +21,7 @@ const ORDER = ['brilliant', 'great', 'best', 'excellent', 'good', 'plan', 'inacc
 const DEFAULT_COL = Object.fromEntries(Object.entries(CLS).map(([k, v]) => [k, v.col]));
 function applyCols() { const saved = L.store.get('lt-colours', {}); for (const k in CLS) CLS[k].col = /^#[0-9a-f]{6}$/i.test(saved[k] || '') ? saved[k] : DEFAULT_COL[k]; }
 applyCols();
+const EST_A = 875;
 const BAD = new Set(['inaccuracy', 'mistake', 'blunder', 'missed']);
 const ICON = new Set(['brilliant', 'great', 'plan', 'inaccuracy', 'mistake', 'blunder', 'missed']);
 const moveNo = i => `${Math.floor(i / 2) + 1}${i % 2 ? '…' : '.'}`;
@@ -141,7 +142,16 @@ function review(g) {
     const hm = a.length / a.reduce((s, x) => s + 1 / Math.max(x, 1), 0);
     acc[c] = (wm + hm) / 2;
   }
-  const res = { g, R, P, wins, acc, counts };
+  // Estimated rating: average centipawn loss (evals capped at ±10 pawns), mapped with est = EST_A * e^(-0.01 * ACPL).
+  // EST_A was fitted so that, across both players in your games since the low, estimates average out to their real ratings.
+  const cpC = s => Math.max(-1000, Math.min(1000, isMate(s) ? (s[1] === '-' ? -1000 : 1000) : (s || 0)));
+  const acpl = {}, est = {};
+  for (const c of ['w', 'b']) {
+    const ls = P.filter(p => p.color === c).map(p => { const sg = c === 'w' ? 1 : -1; return Math.max(0, sg * cpC(R[p.i][0]) - sg * cpC(R[p.i + 1][0])); });
+    acpl[c] = ls.length ? ls.reduce((a, b) => a + b, 0) / ls.length : null;
+    est[c] = ls.length >= 8 ? Math.round(Math.max(100, Math.min(2800, EST_A * Math.exp(-0.01 * acpl[c]))) / 10) * 10 : null;
+  }
+  const res = { g, R, P, wins, acc, counts, acpl, est };
   cache.set(g.id, res);
   return res;
 }
@@ -267,9 +277,10 @@ function endNote(rv) {
 function renderHead() {
   const { g, rv } = RV;
   const a = rv ? rv.acc : null, opp = g.c === 'w' ? 'b' : 'w';
-  $('#rvHead').innerHTML = `<div class="p"><span>You (${g.me})</span><b>${a ? a[g.c].toFixed(1) : '–'}</b><span>accuracy</span></div>
+  const e = rv ? rv.est : null, estTxt = (c, real) => e && e[c] != null ? `played like <b class="est">${e[c]}</b> <span class="d ${e[c] >= real ? 'up' : 'dn'}">${e[c] >= real ? '+' : '−'}${Math.abs(e[c] - real)}</span>` : 'played like –';
+  $('#rvHead').innerHTML = `<div class="p"><span>You (${g.me})</span><b>${a ? a[g.c].toFixed(1) : '–'}</b><span>accuracy</span><span class="er">${estTxt(g.c, g.me)}</span></div>
     <div class="mid"><strong>${esc(resultText(g))}</strong>${esc(L.when(g.t))}<br>${esc(L.opening(g.eco))}</div>
-    <div class="p"><span>${esc(g.on)} (${g.op})</span><b>${a ? a[opp].toFixed(1) : '–'}</b><span>accuracy</span></div>`;
+    <div class="p"><span>${esc(g.on)} (${g.op})</span><b>${a ? a[opp].toFixed(1) : '–'}</b><span>accuracy</span><span class="er">${estTxt(opp, g.op)}</span></div>`;
   $('#rvTitle').textContent = `${g.r === 'W' ? 'Win' : g.r === 'L' ? 'Loss' : 'Draw'} vs ${g.on}, ${L.day(g.t)}`;
 }
 function buildMoves() {
@@ -512,7 +523,7 @@ window.addEventListener('hashchange', route);
 
 window.REVIEW = {
   pendingPly: null,
-  summary(g) { const r = cache.get(g.id); return r ? { acc: r.acc, mine: r.counts[g.c] } : null; },
+  summary(g) { const r = cache.get(g.id); return r ? { acc: r.acc, mine: r.counts[g.c], est: r.est } : null; },
   refresh() { fillSelect(); warm(); route(); }
 };
 fillSelect(); route();

@@ -383,8 +383,9 @@ function planCell(g) {
 }
 function revCells(g) {
   const r = window.REVIEW && REVIEW.summary(g);
-  if (!r) return '<td class="n mute">–</td><td class="n mute">–</td>';
-  return `<td class="n">${r.acc[g.c].toFixed(1)}</td><td class="n" title="blunders / mistakes"><span class="no">${r.mine.blunder}</span> <span class="mute">/ ${r.mine.mistake}</span></td>`;
+  if (!r) return '<td class="n mute">–</td><td class="n mute">–</td><td class="n mute">–</td>';
+  const e = r.est[g.c], d = e == null ? null : e - g.me;
+  return `<td class="n">${r.acc[g.c].toFixed(1)}</td><td class="n">${e == null ? '<span class="mute">–</span>' : `<b>${e}</b> <span class="${d >= 0 ? 'ok' : 'no'}" style="font-size:13px">${d >= 0 ? '+' : '−'}${Math.abs(d)}</span>`}</td><td class="n" title="blunders / mistakes"><span class="no">${r.mine.blunder}</span> <span class="mute">/ ${r.mine.mistake}</span></td>`;
 }
 function renderTable() {
   const fs = $('#fside').value, fr = $('#fres').value;
