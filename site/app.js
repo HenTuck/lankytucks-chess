@@ -303,7 +303,7 @@ function drawRating() {
   rsvg.innerHTML = s;
   const first = d[0].me, last = d[iN].me;
   $('#rtitle').textContent = `Rating ${last}, ${last >= first ? 'up' : 'down'} ${Math.abs(last - first)} since your low on ${new Date(d[0].t * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
-  $('#rsub').textContent = `${d.length} rated 10|0 games since you started working on your chess. Dots: green win, orange loss.`;
+  $('#rsub').textContent = `${d.length} rated 10 min games since you started working on your chess. Dots: green win, orange loss.`;
 }
 const rRO = new ResizeObserver(drawRating); rRO.observe(rsvg);
 
@@ -343,7 +343,7 @@ function renderClock() {
   const myMoves = GAMES.flatMap(g => g.spent.filter((_, i) => i % 2 === (g.c === 'w' ? 0 : 1)));
   const lL = avg(L.map(left)), lW = avg(W.map(left));
   $('#ctitle').textContent = lL > lW ? `You lose with time to spare: ${mmss(lL)} left on average` : `Your clock: ${mmss(lL)} left on average when you lose`;
-  $('#csub').textContent = `In wins you finish with ${mmss(lW)}. With no increment in 10|0 there's no reward for unused time, so slow down in the middlegame when it gets sharp.`;
+  $('#csub').textContent = `In wins you finish with ${mmss(lW)}. With no increment in 10 min games there's no reward for unused time, so slow down in the middlegame when it gets sharp.`;
   $('#ctiles').innerHTML = [
     [`${L5.length} of ${L.length}`, 'losses with 5+ minutes still on your clock', true],
     [`${R5.length}`, 'of those were resignations with 5+ minutes left', true],
@@ -419,7 +419,7 @@ $('#import').addEventListener('click', () => {
   const lines = (data.games || []).map(apiToLine).filter(Boolean);
   const have = new Set(GAMES.map(g => g.id)), fresh = lines.filter(l => !have.has(l.split('|')[0]));
   store.set('lt-imported', [...store.get('lt-imported', []), ...fresh]);
-  msg.textContent = fresh.length ? `Added ${fresh.length} new 10|0 game${fresh.length === 1 ? '' : 's'}.` : `No new 10|0 games found (${lines.length} already here).`;
+  msg.textContent = fresh.length ? `Added ${fresh.length} new 10 min game${fresh.length === 1 ? '' : 's'}.` : `No new 10 min games found (${lines.length} already here).`;
   $('#paste').value = ''; renderAll(); if (window.REVIEW) REVIEW.refresh();
 });
 
@@ -436,7 +436,7 @@ async function liveCheck(manual) {
     }
   } catch (e) { if (manual) msg.textContent = "Couldn't reach chess.com from this page. The hourly update will still pick up new games."; return; }
   if (fresh.length) { store.set('lt-imported', [...store.get('lt-imported', []), ...fresh]); renderAll(); if (window.REVIEW) REVIEW.refresh(); }
-  if (manual || fresh.length) msg.textContent = fresh.length ? `Found ${fresh.length} new game${fresh.length === 1 ? '' : 's'}. Open it in Review and press Analyse, or wait for the hourly update.` : 'No new 10|0 games since the last update.';
+  if (manual || fresh.length) msg.textContent = fresh.length ? `Found ${fresh.length} new game${fresh.length === 1 ? '' : 's'}. Open it in Review and press Analyse, or wait for the hourly update.` : 'No new 10 min games since the last update.';
 }
 $('#checkNow').addEventListener('click', () => liveCheck(true));
 setTimeout(() => liveCheck(false), 1500);

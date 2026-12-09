@@ -1,4 +1,4 @@
-"""Pull LankyTucks's new 10|0 games from chess.com, analyse them with Stockfish, and rebuild the site's data files.
+"""Pull LankyTucks's new 10 min games from chess.com, analyse them with Stockfish, and rebuild the site's data files.
 
 Run by .github/workflows/update.yml every hour. Safe to run by hand: `python scripts/update.py`.
 Needs: pip install chess, and a Stockfish binary (apt install stockfish, or set STOCKFISH=/path/to/stockfish).
@@ -118,7 +118,7 @@ def main():
                 new.append(line)
         time.sleep(1)
     lines = sorted(lines + new, key=lambda l: int(l.split("|")[1]))
-    print(f"{len(new)} new 10|0 game(s); {len(lines)} in total since the low", flush=True)
+    print(f"{len(new)} new 10 min game(s); {len(lines)} in total since the low", flush=True)
 
     an = json.load(open(ANALYSIS)) if os.path.exists(ANALYSIS) else {}
     todo = [l for l in lines if l.split("|")[0] not in an]

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LankyTucks 10|0</title>
+<title>LankyTucks 10 min</title>
 <meta name="claude:search" content="A personal chess training site for one player's 10-minute games on chess.com. It reviews each game with an engine: move-by-move quality labels, accuracy, an evaluation bar and graph, best-move arrows, explanations, practice of your own mistakes, and free analysis of your own lines. It also drills opening slips against a London System plan and tracks rating, accuracy, clock and habit stats. Green felt board panels on bone paper; similar to a post-game analysis board plus a stats dashboard.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
@@ -53,7 +53,7 @@ nav.jump a[aria-current=page]{background:var(--ink);color:var(--paper)}
 </style>
 <header class="band" style="padding-bottom:0;padding-top:clamp(20px,3vw,40px)">
   <div class="wrap top">
-    <h1>LankyTucks · 10|0<small>Review your games, fix your openings, watch your clock.</small></h1>
+    <h1>LankyTucks · 10 min<small>Review your games, fix your openings, watch your clock.</small></h1>
     <div class="kpis" id="kpis"><div class="kpi"><b>…</b><span>loading your games</span></div></div>
   </div>
 </header>
@@ -292,7 +292,7 @@ td .act button,td .act a{min-height:36px;padding:4px 10px;border-radius:8px;bord
 </style>
 <section class="band view" id="games">
   <div class="wrap">
-    <div class="lead"><div><h2>Your 10|0 games</h2><p>Review opens the full engine review. "Plan" shows how long you stayed on your London plan; Fix takes you to that moment in the opening trainer.</p></div>
+    <div class="lead"><div><h2>Your 10 min games</h2><p>Review opens the full engine review. "Plan" shows how long you stayed on your London plan; Fix takes you to that moment in the opening trainer.</p></div>
       <div class="filters"><select id="fside" aria-label="Colour"><option value="">Both colours</option><option value="w">White</option><option value="b">Black</option></select><select id="fres" aria-label="Result"><option value="">All results</option><option value="W">Wins</option><option value="L">Losses</option><option value="D">Draws</option></select></div></div>
     <div class="scroll"><table class="stack" id="gtable"><thead><tr><th>Date</th><th>Side</th><th>Opponent</th><th>Result</th><th>Opening</th><th>Plan</th><th class="n">Accuracy</th><th class="n">Errors</th><th class="n">Clock left</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
     <p style="margin-top:14px"><button type="button" class="btn" id="more">Show more games</button></p>
@@ -308,13 +308,13 @@ footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px}
   <div class="wrap">
     <h2>New games arrive by themselves</h2>
     <p class="mute" id="snap" style="margin:8px 0 0"></p>
-    <p style="max-width:70ch">About once an hour, a job on GitHub pulls your new 10|0 games from chess.com, analyses them with Stockfish and republishes this site. The page also checks chess.com each time it opens, so a game you just finished shows up straight away; its full review arrives with the next hourly update, or press Analyse in Review to run it in your browser now.</p>
+    <p style="max-width:70ch">About once an hour, a job on GitHub pulls your new 10 min games from chess.com, analyses them with Stockfish and republishes this site. The page also checks chess.com each time it opens, so a game you just finished shows up straight away; its full review arrives with the next hourly update, or press Analyse in Review to run it in your browser now.</p>
     <p style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button type="button" class="btn" id="checkNow">Check chess.com now</button><span id="imsg2" role="status"></span></p>
     <details style="margin-top:18px"><summary style="cursor:pointer;font-weight:600;min-height:40px;display:flex;align-items:center">Paste games by hand</summary>
     <ol>
       <li>Open this month's archive: <a id="apiLink" href="https://api.chess.com/pub/player/lankytucks/games/archives"></a></li>
       <li>Select all of the text on that page (Ctrl+A) and copy it (Ctrl+C).</li>
-      <li>Paste it below and press Import. Only 10|0 games are kept, and games you already have are skipped.</li>
+      <li>Paste it below and press Import. Only 10 min games are kept, and games you already have are skipped.</li>
     </ol>
     <textarea id="paste" aria-label="Paste chess.com archive JSON" placeholder='{"games":[ ... ]}'></textarea>
     <p style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button type="button" class="btn" id="import">Import games</button><span id="imsg" role="status"></span></p>
@@ -322,7 +322,7 @@ footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px}
     </details>
   </div>
 </section>
-<footer class="wrap">Data: chess.com public game archive for LankyTucks, 10|0 games only. Reviews: Stockfish 16 for the built-in games, and <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 18</a> (GPLv3, <a href="sf/COPYING.txt">licence</a>) running in your browser for new games and your own lines.</footer>
+<footer class="wrap">Data: chess.com public game archive for LankyTucks, 10 min games only. Reviews: Stockfish 16 for the built-in games, and <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 18</a> (GPLv3, <a href="sf/COPYING.txt">licence</a>) running in your browser for new games and your own lines.</footer>
 
 <script src="lib.js"></script>
 <script src="rep.js"></script>

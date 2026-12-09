@@ -1,4 +1,4 @@
-# LankyTucks · 10|0
+# LankyTucks · 10 min
 
 A personal chess training site for my 10-minute games on chess.com:
 
@@ -8,7 +8,7 @@ A personal chess training site for my 10-minute games on chess.com:
 
 ## How it updates
 
-`.github/workflows/update.yml` runs every hour. It pulls new 10|0 games from the chess.com public API,
+`.github/workflows/update.yml` runs every hour. It pulls new 10 min games from the chess.com public API,
 analyses them with Stockfish (`scripts/update.py`), commits `data/games.txt`, `site/games.js` and
 `site/analysis.json`, and deploys `site/` to GitHub Pages. To update straight away: **Actions → Update games and deploy → Run workflow**.
 
