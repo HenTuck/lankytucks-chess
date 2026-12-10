@@ -1,5 +1,7 @@
 # LankyTucks · 10 min
 
+**Live site: https://hentuck.github.io/lankytucks-chess/**
+
 A personal chess training site for my 10-minute games on chess.com:
 
 - **Review**: every game analysed by Stockfish, with move-quality badges, accuracy, an evaluation bar and graph, best-move arrows, plain-English explanations, "practise my mistakes", and free analysis of your own lines (Stockfish.js runs in the browser).
