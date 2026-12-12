@@ -57,7 +57,7 @@ nav.jump a[aria-current=page]{background:var(--ink);color:var(--paper)}
     <div class="kpis" id="kpis"><div class="kpi"><b>…</b><span>loading your games</span></div></div>
   </div>
 </header>
-<nav class="jump" aria-label="Views"><a href="#review">Review</a><a href="#openings">Openings</a><a href="#progress">Progress</a><a href="#games">Games</a><a href="#update">Updates</a></nav>
+<nav class="jump" aria-label="Views"><a href="#review">Review</a><a href="#openings">Openings</a><a href="#progress">Progress</a><a href="#games">Games</a></nav>
 
 <style>
 .rv{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:clamp(20px,3vw,40px);align-items:start;margin-top:16px}
@@ -300,29 +300,9 @@ td .act button,td .act a{min-height:36px;padding:4px 10px;border-radius:8px;bord
 </section>
 
 <style>
-#update textarea{width:100%;min-height:150px;font:14px "IBM Plex Mono",monospace;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
-#update ol{padding-left:1.3em;max-width:70ch}#apiLink{overflow-wrap:anywhere}#update li{margin:6px 0}
 footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px}
 </style>
-<section class="band paper view" id="update">
-  <div class="wrap">
-    <h2>New games arrive by themselves</h2>
-    <p class="mute" id="snap" style="margin:8px 0 0"></p>
-    <p style="max-width:70ch">About once an hour, a job on GitHub pulls your new 10 min games from chess.com, analyses them with Stockfish and republishes this site. The page also checks chess.com each time it opens, so a game you just finished shows up straight away; Stockfish reviews it in your browser straight away, and the hourly update later swaps in its deeper analysis.</p>
-    <p style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button type="button" class="btn" id="checkNow">Check chess.com now</button><span id="imsg2" role="status"></span></p>
-    <details style="margin-top:18px"><summary style="cursor:pointer;font-weight:600;min-height:40px;display:flex;align-items:center">Paste games by hand</summary>
-    <ol>
-      <li>Open this month's archive: <a id="apiLink" href="https://api.chess.com/pub/player/lankytucks/games/archives"></a></li>
-      <li>Select all of the text on that page (Ctrl+A) and copy it (Ctrl+C).</li>
-      <li>Paste it below and press Import. Only 10 min games are kept, and games you already have are skipped.</li>
-    </ol>
-    <textarea id="paste" aria-label="Paste chess.com archive JSON" placeholder='{"games":[ ... ]}'></textarea>
-    <p style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button type="button" class="btn" id="import">Import games</button><span id="imsg" role="status"></span></p>
-    <p class="mute" style="font-size:14px">Games added here or by the live check are kept in this browser until the hourly update includes them.</p>
-    </details>
-  </div>
-</section>
-<footer class="wrap">Data: chess.com public game archive for LankyTucks, 10 min games only. Reviews: Stockfish 16 for the built-in games, and <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 18</a> (GPLv3, <a href="sf/COPYING.txt">licence</a>) running in your browser for new games and your own lines.</footer>
+<footer class="wrap"><p id="snap" style="margin:0 0 8px"></p>Data: chess.com public game archive for LankyTucks, 10 min games only. Reviews: Stockfish 16 for the built-in games, and <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 18</a> (GPLv3, <a href="sf/COPYING.txt">licence</a>) running in your browser for new games and your own lines.</footer>
 
 <script src="lib.js"></script>
 <script src="rep.js"></script>

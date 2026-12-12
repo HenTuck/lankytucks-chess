@@ -304,7 +304,7 @@ function renderCoach() {
     return;
   }
   if (!rv) {
-    const p = work.partial[g.id], n = g.san.length + 1, done = p ? p.length : 0;
+    const p = work.partial[g.id] || L.store.get('lt-anp-' + g.id, null), n = g.san.length + 1, done = p ? p.length : 0;
     if (work.failed) {
       say.innerHTML = '<p class="cls">Stockfish could not start</p><p>The engine did not load in this browser, so this game has no review yet. The hourly update on GitHub will add one.</p>';
       acts([['Try again', () => { work.failed = false; wantAnalysis(g, true); renderCoach(); }]]);
@@ -421,10 +421,11 @@ async function pump() {
     while (work.list.length) {
       const g = work.list.find(x => x.id === work.focus) || work.list[0];
       if (anOf(g)) { work.list = work.list.filter(x => x.id !== g.id); continue; }
-      const fens = fensOf(g), out = work.partial[g.id] || (work.partial[g.id] = []);
+      const fens = fensOf(g), out = work.partial[g.id] || (work.partial[g.id] = L.store.get('lt-anp-' + g.id, []));
       if (out.length >= fens.length) { finishAnalysis(g); continue; }
       const c = new Chess(fens[out.length]);
       out.push(c.game_over() ? terminalRec(c) : toRec(await Engine.analyse(fens[out.length], { depth: 13, multipv: 2 })));
+      if (out.length % 5 === 0) L.store.set('lt-anp-' + g.id, out);
       if (RV.g && RV.g.id === g.id && !RV.rv) {
         const pi = $('#anProg i'), t = $('#anTxt');
         if (pi) pi.style.width = `${out.length / fens.length * 100}%`;
@@ -436,6 +437,7 @@ async function pump() {
 }
 function finishAnalysis(g) {
   L.store.set('lt-an-' + g.id, work.partial[g.id]);
+  try { localStorage.removeItem('lt-anp-' + g.id); } catch (e) {}
   delete work.partial[g.id];
   work.list = work.list.filter(x => x.id !== g.id);
   if (work.focus === g.id) work.focus = null;
@@ -527,7 +529,7 @@ function warm() {
 }
 
 /* ---------- views ---------- */
-const VIEWS = ['review', 'openings', 'progress', 'games', 'update'];
+const VIEWS = ['review', 'openings', 'progress', 'games'];
 function route() {
   const h = decodeURIComponent(location.hash.slice(1));
   const gid = h.startsWith('game-') ? h.slice(5) : null, v = gid ? 'review' : VIEWS.includes(h) ? h : 'review';

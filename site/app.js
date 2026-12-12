@@ -406,40 +406,26 @@ $('#gtable').addEventListener('click', async e => {
 $('#fside').addEventListener('change', renderTable); $('#fres').addEventListener('change', renderTable);
 $('#more').addEventListener('click', () => { shown += 25; renderTable(); });
 
-/* ---------- import ---------- */
+/* ---------- footer: when the data last changed ---------- */
 function renderUpdate() {
-  const n = new Date(), url = `https://api.chess.com/pub/player/lankytucks/games/${n.getFullYear()}/${String(n.getMonth() + 1).padStart(2, '0')}`;
-  $('#apiLink').href = url; $('#apiLink').textContent = url;
-  const imp = store.get('lt-imported', []).length;
-  $('#snap').textContent = `Last update with new games: ${when(Date.parse(window.GAMES_UPDATED) / 1000)}.${imp ? ` ${imp} newer game${imp === 1 ? ' is' : 's are'} waiting in this browser for the next update.` : ''}`;
+  const el = $('#snap'); if (!el) return;
+  el.textContent = `New games load from chess.com each time you open this page and are reviewed by Stockfish; GitHub adds its deeper analysis every hour (last new games: ${when(Date.parse(window.GAMES_UPDATED) / 1000)}).`;
 }
-$('#import').addEventListener('click', () => {
-  let data; const msg = $('#imsg');
-  try { data = JSON.parse($('#paste').value); } catch (e) { msg.textContent = "That doesn't look like the archive page. Copy the whole page and try again."; return; }
-  const lines = (data.games || []).map(apiToLine).filter(Boolean);
-  const have = new Set(GAMES.map(g => g.id)), fresh = lines.filter(l => !have.has(l.split('|')[0]));
-  store.set('lt-imported', [...store.get('lt-imported', []), ...fresh]);
-  msg.textContent = fresh.length ? `Added ${fresh.length} new 10 min game${fresh.length === 1 ? '' : 's'}.` : `No new 10 min games found (${lines.length} already here).`;
-  $('#paste').value = ''; renderAll(); if (window.REVIEW) REVIEW.refresh();
-});
 
-async function liveCheck(manual) {
-  const msg = $('#imsg2'), n = new Date(), months = [n, new Date(n.getFullYear(), n.getMonth() - 1, 1)];
+async function liveCheck() {
+  const n = new Date(), months = [n, new Date(n.getFullYear(), n.getMonth() - 1, 1)];
   const have = new Set([...GAMES.map(g => g.id), ...store.get('lt-imported', []).map(l => l.split('|')[0])]);
   const fresh = [];
-  if (manual) msg.textContent = 'Checking…';
   try {
     for (const d of months) {
       const r = await fetch(`https://api.chess.com/pub/player/${ME}/games/${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}`);
       if (!r.ok) continue;
       for (const l of ((await r.json()).games || []).map(apiToLine).filter(Boolean)) { const id = l.split('|')[0]; if (!have.has(id) && +l.split('|')[1] >= ERA) { have.add(id); fresh.push(l); } }
     }
-  } catch (e) { if (manual) msg.textContent = "Couldn't reach chess.com from this page. The hourly update will still pick up new games."; return; }
+  } catch (e) { return; }
   if (fresh.length) { store.set('lt-imported', [...store.get('lt-imported', []), ...fresh]); renderAll(); if (window.REVIEW) REVIEW.refresh(); }
-  if (manual || fresh.length) msg.textContent = fresh.length ? `Found ${fresh.length} new game${fresh.length === 1 ? '' : 's'}. Stockfish is reviewing ${fresh.length === 1 ? 'it' : 'them'} now in your browser.` : 'No new 10 min games since the last update.';
 }
-$('#checkNow').addEventListener('click', () => liveCheck(true));
-setTimeout(() => liveCheck(false), 1500);
+setTimeout(liveCheck, 1500);
 function renderAll() { loadGames(); renderTop(); drawRating(); renderClock(); drawClock(); renderHabits(); renderTable(); renderUpdate(); if (S.mode === 'fix') renderQueue(!S.game); }
 renderAll();
 window.LT = { ERA, get games() { return GAMES; }, BOOK, esc, when, day, mmss, HOW, opening, store, norm, fenKey, pct, renderTable, renderAll, cgRedraw: () => { if (boardEl.clientWidth) cg.redrawAll(); } };
