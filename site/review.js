@@ -83,6 +83,22 @@ function fmt(s) {
 let AN = {};
 const anOf = g => AN[g.id] || L.store.get('lt-an-' + g.id, null);
 const cache = new Map();
+// Each game's accuracy and move counts are remembered in this browser, tied to the analysis they came from,
+// so the Games table and Progress chart fill in instantly after a refresh instead of being recomputed.
+const SUMS = L.store.get('lt-sums', {});
+let sumsDirty = false;
+function sigOf(g, R) { return `${AN[g.id] ? 'g' : 'l'}:${R.length}:${JSON.stringify(R[R.length >> 1])}`; }
+function sumOf(g) {
+  const r = cache.get(g.id); if (r) return { acc: r.acc, counts: r.counts, lw: r.wins[r.wins.length - 1] };
+  const R = anOf(g), s = SUMS[g.id];
+  return R && s && s.s === sigOf(g, R) ? s : null;
+}
+function saveSums() {
+  if (!sumsDirty) return; sumsDirty = false;
+  const keep = new Set(L.games.map(g => g.id));
+  for (const k of Object.keys(SUMS)) if (!keep.has(k)) delete SUMS[k];
+  L.store.set('lt-sums', SUMS);
+}
 function material(c, color) { let s = 0; for (const row of c.board()) for (const p of row) if (p) s += (p.color === color ? 1 : -1) * VAL[p.type]; return s; }
 function playUci(c, u) { return c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' }); }
 function line(fen, pv, n) { const c = new Chess(fen), out = []; for (const u of (pv || '').split(' ').filter(Boolean).slice(0, n)) { const m = playUci(c, u); if (!m) break; out.push(m); } return { c, moves: out }; }
@@ -105,7 +121,7 @@ function review(g) {
   const ch = new Chess(), P = [], book = L.BOOK[g.c], wins = R.map(r => winW(r[0]));
   let prevLoss = 0, prevTo = null;
   for (let i = 0; i < g.san.length; i++) {
-    const fen = ch.fen(), turn = ch.turn(), nLegal = ch.moves().length;
+    const fen = ch.fen(), turn = ch.turn(), nLegal = ch.in_check() ? ch.moves().length : 2;
     const mv = ch.move(g.san[i]); if (!mv) break;
     const uci = mv.from + mv.to + (mv.promotion || ''), rec = R[i] || [];
     const wb = turn === 'w' ? wins[i] : 100 - wins[i], wa = turn === 'w' ? wins[i + 1] : 100 - wins[i + 1];
@@ -143,6 +159,7 @@ function review(g) {
   }
   const res = { g, R, P, wins, acc, counts };
   cache.set(g.id, res);
+  SUMS[g.id] = { s: sigOf(g, R), acc, counts, lw: wins[wins.length - 1] }; sumsDirty = true;
   return res;
 }
 
@@ -443,7 +460,8 @@ function finishAnalysis(g) {
   if (work.focus === g.id) work.focus = null;
   cache.delete(g.id);
   if (RV.g && RV.g.id === g.id) { RV.rv = review(RV.g); renderHead(); buildMoves(); buildSummary(); render(); }
-  L.renderTable(); drawAcc();
+  else review(g);
+  saveSums(); L.renderTable(); drawAcc();
 }
 function queueMissing() { if (anLoaded) L.games.slice().reverse().forEach(g => wantAnalysis(g, false)); }
 
@@ -494,7 +512,7 @@ document.addEventListener('keydown', e => {
 const asvg = $('#asvg');
 function drawAcc() {
   const W = asvg.clientWidth, H = asvg.clientHeight;
-  const d = L.games.map(g => ({ g, r: cache.get(g.id) })).filter(x => x.r);
+  const d = L.games.map(g => ({ g, r: sumOf(g) })).filter(x => x.r);
   const tiles = $('#atiles');
   if (d.length < 2) { asvg.innerHTML = ''; tiles.innerHTML = ''; return; }
   const acc = d.map(x => x.r.acc[x.g.c]), roll = acc.map((_, i) => { const s = acc.slice(Math.max(0, i - 9), i + 1); return s.reduce((a, b) => a + b, 0) / s.length; });
@@ -502,7 +520,7 @@ function drawAcc() {
   const early = d.slice(0, half), late = d.slice(half);
   const aE = avg(early.map(x => x.r.acc[x.g.c])), aL = avg(late.map(x => x.r.acc[x.g.c]));
   const bl = xs => avg(xs.map(x => x.r.counts[x.g.c].blunder));
-  const res = d.filter(x => x.g.r === 'L' && x.g.h === 'resigned'), live = res.filter(x => { const n = x.r.wins.length - 1; return (x.g.c === 'w' ? x.r.wins[n] : 100 - x.r.wins[n]) >= 20; });
+  const res = d.filter(x => x.g.r === 'L' && x.g.h === 'resigned'), live = res.filter(x => (x.g.c === 'w' ? x.r.lw : 100 - x.r.lw) >= 20);
   const best = d.reduce((a, b) => b.r.acc[b.g.c] > a.r.acc[a.g.c] ? b : a);
   $('#atitle').textContent = `Accuracy ${aL >= aE ? 'up' : 'down'}: ${aL.toFixed(1)} in your last ${late.length} games, from ${aE.toFixed(1)}`;
   tiles.innerHTML = [
@@ -523,9 +541,15 @@ function drawAcc() {
 }
 const aRO = new ResizeObserver(drawAcc); aRO.observe(asvg);
 function warm() {
-  const gs = L.games.slice().reverse(); let i = 0;
-  const step = () => { const t0 = performance.now(); while (i < gs.length && performance.now() - t0 < 25) review(gs[i++]); if (i < gs.length) setTimeout(step, 0); else { L.renderTable(); drawAcc(); if (RV.g && !RV.rv) open(RV.g); } };
-  step();
+  const gs = L.games.slice().reverse().filter(g => anOf(g) && !sumOf(g)); let i = 0;
+  L.renderTable(); drawAcc();
+  const step = () => {
+    const t0 = performance.now();
+    while (i < gs.length && performance.now() - t0 < 30) review(gs[i++]);
+    L.renderTable();
+    if (i < gs.length) setTimeout(step, 0); else { saveSums(); drawAcc(); if (RV.g && !RV.rv) open(RV.g); }
+  };
+  if (gs.length) setTimeout(step, 0); else if (RV.g && !RV.rv) open(RV.g);
 }
 
 /* ---------- views ---------- */
@@ -548,10 +572,10 @@ window.addEventListener('hashchange', route);
 
 window.REVIEW = {
   pendingPly: null,
-  summary(g) { const r = cache.get(g.id); return r ? { acc: r.acc, mine: r.counts[g.c] } : null; },
+  summary(g) { const s = sumOf(g); return s ? { acc: s.acc, mine: s.counts[g.c] } : null; },
   refresh() { fillSelect(); warm(); route(); queueMissing(); }
 };
 fillSelect(); route();
 const afterLoad = () => { anLoaded = true; cache.clear(); warm(); if (RV.g) { const cur = RV.cur; REVIEW.pendingPly = cur; open(RV.g); } queueMissing(); };
-fetch('analysis.json').then(r => r.json()).then(d => { AN = d; afterLoad(); }).catch(afterLoad);
+fetch('analysis.json?v=' + encodeURIComponent(window.GAMES_UPDATED || '')).then(r => r.json()).then(d => { AN = d; afterLoad(); }).catch(afterLoad);
 }
