@@ -436,7 +436,7 @@ async function liveCheck(manual) {
     }
   } catch (e) { if (manual) msg.textContent = "Couldn't reach chess.com from this page. The hourly update will still pick up new games."; return; }
   if (fresh.length) { store.set('lt-imported', [...store.get('lt-imported', []), ...fresh]); renderAll(); if (window.REVIEW) REVIEW.refresh(); }
-  if (manual || fresh.length) msg.textContent = fresh.length ? `Found ${fresh.length} new game${fresh.length === 1 ? '' : 's'}. Open it in Review and press Analyse, or wait for the hourly update.` : 'No new 10 min games since the last update.';
+  if (manual || fresh.length) msg.textContent = fresh.length ? `Found ${fresh.length} new game${fresh.length === 1 ? '' : 's'}. Stockfish is reviewing ${fresh.length === 1 ? 'it' : 'them'} now in your browser.` : 'No new 10 min games since the last update.';
 }
 $('#checkNow').addEventListener('click', () => liveCheck(true));
 setTimeout(() => liveCheck(false), 1500);

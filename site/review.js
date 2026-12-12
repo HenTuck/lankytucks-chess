@@ -304,8 +304,14 @@ function renderCoach() {
     return;
   }
   if (!rv) {
-    say.innerHTML = `<p class="cls">No engine review yet</p><p>This game arrived after the built-in analysis. Stockfish can review it right here in your browser; it takes about a minute.</p><div class="progress" id="anProg" hidden><i></i></div>`;
-    acts([['Analyse this game', () => analyseInBrowser(g)]]);
+    const p = work.partial[g.id], n = g.san.length + 1, done = p ? p.length : 0;
+    if (work.failed) {
+      say.innerHTML = '<p class="cls">Stockfish could not start</p><p>The engine did not load in this browser, so this game has no review yet. The hourly update on GitHub will add one.</p>';
+      acts([['Try again', () => { work.failed = false; wantAnalysis(g, true); renderCoach(); }]]);
+      return;
+    }
+    say.innerHTML = `<p class="cls">Stockfish is reviewing this game…</p><p id="anTxt">${done ? `${done} of ${n} positions` : !anLoaded ? 'Loading…' : 'Starting the engine…'}</p><div class="progress" id="anProg"><i style="width:${done / n * 100}%"></i></div><p class="ev">It runs in your browser and takes about half a minute. You can step through the moves while you wait.</p>`;
+    acts([]);
     return;
   }
   const mist = myMistakes();
@@ -394,23 +400,50 @@ function solved(mv, shown, alt) {
   acts([[more ? 'Next mistake' : 'Done', () => { if (more) { r.idx++; showRetry(); } else { RV.mode = 'review'; go(k + 1); } }], ['Back to the review', () => { RV.mode = 'review'; go(k + 1); }, true]]);
 }
 
-/* ---------- analyse a game in the browser ---------- */
-async function analyseInBrowser(g) {
-  const btn = $('#rvActs button'); if (btn) { btn.disabled = true; btn.textContent = 'Loading the engine…'; }
-  const prog = $('#anProg'); if (prog) prog.hidden = false;
-  const ch = new Chess(), fens = [ch.fen()]; for (const m of g.san) { ch.move(m); fens.push(ch.fen()); }
-  const out = [];
-  try {
-    for (let i = 0; i < fens.length; i++) {
-      const c = new Chess(fens[i]);
-      out.push(c.game_over() ? terminalRec(c) : toRec(await Engine.analyse(fens[i], { depth: 11, multipv: 2 })));
-      if (RV.g !== g) return;
-      if (btn) btn.textContent = `Analysing… ${i + 1} of ${fens.length}`;
-      const pi = $('#anProg i'); if (pi) pi.style.width = `${(i + 1) / fens.length * 100}%`;
-    }
-  } catch (e) { $('#rvSay').insertAdjacentHTML('beforeend', '<p style="color:#f5a27c">The engine could not start in this browser.</p>'); if (btn) btn.remove(); return; }
-  L.store.set('lt-an-' + g.id, out); cache.delete(g.id); open(g); L.renderTable(); drawAcc();
+/* ---------- analyse games in the browser, automatically ---------- */
+// Any game without an engine review is analysed here as soon as it is known: the one you are looking at first,
+// then any other new games in the background. Results are saved in this browser; the hourly GitHub update
+// later replaces them with its own deeper analysis.
+let anLoaded = false;
+const work = { list: [], partial: {}, busy: false, focus: null, failed: false };
+const fensCache = new Map();
+function fensOf(g) { if (!fensCache.has(g.id)) { const ch = new Chess(), f = [ch.fen()]; for (const m of g.san) { ch.move(m); f.push(ch.fen()); } fensCache.set(g.id, f); } return fensCache.get(g.id); }
+function wantAnalysis(g, focus) {
+  if (!g || anOf(g)) return;
+  if (!work.list.some(x => x.id === g.id)) work.list.push(g);
+  if (focus) work.focus = g.id;
+  pump();
 }
+async function pump() {
+  if (work.busy || work.failed) return;
+  work.busy = true;
+  try {
+    while (work.list.length) {
+      const g = work.list.find(x => x.id === work.focus) || work.list[0];
+      if (anOf(g)) { work.list = work.list.filter(x => x.id !== g.id); continue; }
+      const fens = fensOf(g), out = work.partial[g.id] || (work.partial[g.id] = []);
+      if (out.length >= fens.length) { finishAnalysis(g); continue; }
+      const c = new Chess(fens[out.length]);
+      out.push(c.game_over() ? terminalRec(c) : toRec(await Engine.analyse(fens[out.length], { depth: 13, multipv: 2 })));
+      if (RV.g && RV.g.id === g.id && !RV.rv) {
+        const pi = $('#anProg i'), t = $('#anTxt');
+        if (pi) pi.style.width = `${out.length / fens.length * 100}%`;
+        if (t) t.textContent = `${out.length} of ${fens.length} positions`;
+      }
+    }
+  } catch (e) { work.failed = true; if (RV.g && !RV.rv) renderCoach(); }
+  finally { work.busy = false; }
+}
+function finishAnalysis(g) {
+  L.store.set('lt-an-' + g.id, work.partial[g.id]);
+  delete work.partial[g.id];
+  work.list = work.list.filter(x => x.id !== g.id);
+  if (work.focus === g.id) work.focus = null;
+  cache.delete(g.id);
+  if (RV.g && RV.g.id === g.id) { RV.rv = review(RV.g); renderHead(); buildMoves(); buildSummary(); render(); }
+  L.renderTable(); drawAcc();
+}
+function queueMissing() { if (anLoaded) L.games.slice().reverse().forEach(g => wantAnalysis(g, false)); }
 
 /* ---------- your own badge colours ---------- */
 function buildColours() {
@@ -436,6 +469,7 @@ function open(g) {
   RV.cur = REVIEW.pendingPly != null ? Math.min(REVIEW.pendingPly, g.san.length) : 0; REVIEW.pendingPly = null;
   $('#rvSelect').value = g.id;
   renderHead(); buildMoves(); buildSummary(); render();
+  if (!RV.rv && anLoaded) wantAnalysis(g, true);
 }
 function stepGame(dir) { const gs = L.games.slice().reverse(); const i = gs.findIndex(x => RV.g && x.id === RV.g.id); const g = gs[i + dir]; if (g) location.hash = '#game-' + g.id; }
 $('#rvSelect').addEventListener('change', e => { location.hash = '#game-' + e.target.value; });
@@ -513,8 +547,9 @@ window.addEventListener('hashchange', route);
 window.REVIEW = {
   pendingPly: null,
   summary(g) { const r = cache.get(g.id); return r ? { acc: r.acc, mine: r.counts[g.c] } : null; },
-  refresh() { fillSelect(); warm(); route(); }
+  refresh() { fillSelect(); warm(); route(); queueMissing(); }
 };
 fillSelect(); route();
-fetch('analysis.json').then(r => r.json()).then(d => { AN = d; cache.clear(); warm(); if (RV.g) open(RV.g); }).catch(() => { if (RV.g) open(RV.g); });
+const afterLoad = () => { anLoaded = true; cache.clear(); warm(); if (RV.g) { const cur = RV.cur; REVIEW.pendingPly = cur; open(RV.g); } queueMissing(); };
+fetch('analysis.json').then(r => r.json()).then(d => { AN = d; afterLoad(); }).catch(afterLoad);
 }
