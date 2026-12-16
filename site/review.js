@@ -140,7 +140,7 @@ function review(g) {
     else if (loss <= 10) cls = 'inaccuracy';
     else if (loss <= 18) cls = 'mistake';
     else cls = 'blunder';
-    P.push({ i, san: g.san[i], uci, from: mv.from, to: mv.to, color: turn, mine, cls, loss, wb, wa, fenBefore: fen, fenAfter: ch.fen() });
+    P.push({ i, san: g.san[i], uci, from: mv.from, to: mv.to, color: turn, mine, cls, loss, wb, wa, best: isBest, fenBefore: fen, fenAfter: ch.fen() });
     prevLoss = loss; prevTo = mv.to;
   }
   const moveAcc = l => Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * l) - 3.1669 + 1));
@@ -173,8 +173,14 @@ function explain(rv, k) {
     case 'brilliant': out.head = `${p.san} is brilliant!`; out.body.push('A real sacrifice, and the engine says it works.'); break;
     case 'great': out.head = `${p.san} is the only move!`; out.body.push('Everything else lets the position slip.'); break;
     case 'best': out.head = `${p.san} is the best move.`; break;
-    case 'excellent': out.head = `${p.san} is excellent.`; if (best && best !== p.san) out.body.push(`${best} was a touch more precise.`); break;
-    case 'good': out.head = `${p.san} is good.`; if (best) out.body.push(`${best} was a little better.`); break;
+    case 'excellent': case 'good': {
+      out.head = `${p.san} is ${p.cls}.`;
+      if (best && !p.best) out.body.push(`Best was ${best} (${fmt(R[k][0])}); after ${p.san} it's ${fmt(R[k + 1][0])}.`);
+      const mb = mateFor(R[k][0], p.color), ma = mateFor(R[k + 1][0], p.color);
+      if (mb != null && mb > 0 && !(ma != null && ma > 0)) out.body.push(`There was a forced mate in ${mb}, starting with ${best}.`);
+      if (!p.best) out.line = bestLine();
+      break;
+    }
     case 'plan': out.head = `${p.san} follows your opening plan.`; break;
     case 'forced': out.head = `${p.san} was the only legal move.`; break;
     default: {
@@ -218,6 +224,7 @@ function arrow(fen, uci, brush) { if (!uci) return []; const m = playUci(new Che
 
 function render() {
   const { g, rv } = RV; if (!g) return;
+  if (RV.mode === 'line') return renderLine();
   const ch = RV.mode === 'explore' ? RV.ex.ch : posAt(RV.cur);
   const fen = ch.fen(), turn = ch.turn();
   const movable = RV.mode === 'retry' ? (RV.retry.solved ? undefined : (g.c === 'w' ? 'white' : 'black')) : 'both';
@@ -226,9 +233,10 @@ function render() {
   let shapes = [], badge = null;
   if (RV.mode === 'review' && rv && RV.cur > 0) {
     const p = rv.P[RV.cur - 1]; badge = p;
-    if (BAD.has(p.cls)) shapes = arrow(p.fenBefore, rv.R[RV.cur - 1][1], 'green');
+    if (BAD.has(p.cls) && p.mine) shapes = arrow(p.fenBefore, rv.R[RV.cur - 1][1], 'green');
   }
-  if (RV.showBest && RV.mode === 'review' && rv && rv.R[RV.cur] && rv.R[RV.cur][1]) shapes = shapes.concat(arrow(fen, rv.R[RV.cur][1], 'blue'));
+  const bestHere = RV.mode === 'review' && rv && rv.R[RV.cur] && rv.R[RV.cur][1] && !ch.game_over();
+  if (bestHere && (turn === g.c || RV.showBest)) shapes = shapes.concat(arrow(fen, rv.R[RV.cur][1], 'blue'));
   if (RV.mode === 'explore' && RV.ex.rec && RV.ex.rec[1]) shapes = arrow(fen, RV.ex.rec[1], 'blue');
   if (RV.mode === 'retry' && RV.retry.hintShown) shapes = arrow(fen, rv.R[RV.cur][1], 'green');
   cg2.setAutoShapes(shapes);
@@ -267,7 +275,7 @@ function drawGraph() {
   let d = `M0,${H} ` + rv.wins.map((w, i) => `L${x(i).toFixed(1)},${y(w).toFixed(1)}`).join(' ') + ` L${W},${H} Z`;
   let s = `<path d="${d}" fill="#f1ede3"/><line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="#8b877b" stroke-dasharray="3 4"/>`;
   rv.P.forEach((p, i) => { if (['blunder', 'mistake', 'missed', 'brilliant', 'great'].includes(p.cls) && (p.mine || ['blunder', 'missed'].includes(p.cls))) s += `<circle cx="${x(i + 1)}" cy="${y(rv.wins[i + 1])}" r="${p.mine ? 4.5 : 3}" fill="${CLS[p.cls].col}" stroke="#fff" stroke-width="${p.mine ? 1.5 : 0}"/>`; });
-  if (RV.mode !== 'explore') s += `<line x1="${x(RV.cur)}" x2="${x(RV.cur)}" y1="0" y2="${H}" stroke="#e7c35a" stroke-width="2"/>`;
+  if (RV.mode === 'review' || RV.mode === 'retry') s += `<line x1="${x(RV.cur)}" x2="${x(RV.cur)}" y1="0" y2="${H}" stroke="#e7c35a" stroke-width="2"/>`;
   gsvg.innerHTML = s;
 }
 $('#egraph').addEventListener('click', e => { if (!RV.rv) return; const r = gsvg.getBoundingClientRect(); go(Math.round((e.clientX - r.left) / r.width * (RV.rv.wins.length - 1))); });
@@ -309,6 +317,12 @@ function acts(list) {
   const el = $('#rvActs'); el.innerHTML = '';
   for (const [label, fn, ghost] of list) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn' + (ghost ? ' ghost' : ''); b.textContent = label; b.addEventListener('click', fn); el.appendChild(b); }
 }
+function nextHint() {
+  const { g, rv } = RV; if (!rv || RV.mode !== 'review') return '';
+  const ch = posAt(RV.cur), r = rv.R[RV.cur]; if (ch.turn() !== g.c || ch.game_over() || !r || !r[1]) return '';
+  const best = sanOf(ch.fen(), r[1]), mt = mateFor(r[0], g.c), l = line(ch.fen(), r[4], 5);
+  return `<p class="next"><b>Your move.</b> Best here: <b>${esc(best)}</b> (${esc(fmt(r[0]))}${mt != null && mt > 0 ? `, mate in ${mt}` : ''}), shown by the blue arrow.${l.moves.length > 1 ? `<br><span class="pv">${esc(lineText(l.moves, RV.cur))}</span>` : ''}</p>`;
+}
 const myMistakes = () => RV.rv ? RV.rv.P.filter(p => p.mine && ['mistake', 'blunder', 'missed'].includes(p.cls)).map(p => p.i) : [];
 function renderCoach() {
   const { g, rv } = RV, say = $('#rvSay');
@@ -334,19 +348,88 @@ function renderCoach() {
   const mist = myMistakes();
   if (RV.cur === 0) {
     const note = endNote(rv);
-    say.innerHTML = `<p class="cls">${esc(resultText(g))}</p><p>Your accuracy ${rv.acc[g.c].toFixed(1)}, his ${rv.acc[g.c === 'w' ? 'b' : 'w'].toFixed(1)}. You made ${rv.counts[g.c].blunder} blunder${rv.counts[g.c].blunder === 1 ? '' : 's'} and ${rv.counts[g.c].mistake} mistake${rv.counts[g.c].mistake === 1 ? '' : 's'}${rv.counts[g.c].missed ? `, and missed ${rv.counts[g.c].missed} chance${rv.counts[g.c].missed === 1 ? '' : 's'}` : ''}.</p>${note ? `<p>${esc(note)}</p>` : ''}<p class="ev">Step through with ▶ or the arrow keys, click the graph, or jump to a key moment.</p>`;
+    say.innerHTML = `<p class="cls">${esc(resultText(g))}</p><p>Your accuracy ${rv.acc[g.c].toFixed(1)}, his ${rv.acc[g.c === 'w' ? 'b' : 'w'].toFixed(1)}. You made ${rv.counts[g.c].blunder} blunder${rv.counts[g.c].blunder === 1 ? '' : 's'} and ${rv.counts[g.c].mistake} mistake${rv.counts[g.c].mistake === 1 ? '' : 's'}${rv.counts[g.c].missed ? `, and missed ${rv.counts[g.c].missed} chance${rv.counts[g.c].missed === 1 ? '' : 's'}` : ''}.</p>${note ? `<p>${esc(note)}</p>` : ''}<p class="ev">Step through with ▶ or the arrow keys, click the graph, or jump to a key moment.</p>${nextHint()}`;
     acts([['Start review', () => go(1)], ...(mist.length ? [[`Practise my mistakes (${mist.length})`, () => startRetry(mist), true]] : [])]);
     return;
   }
   const k = RV.cur - 1, p = rv.P[k], c = CLS[p.cls], x = explain(rv, k);
-  say.innerHTML = `<p class="cls"><i style="background:${c.col}">${c.sym}</i>${esc(moveNo(k))} ${esc(x.head)}</p>${x.body.map(t => `<p>${esc(t)}</p>`).join('')}<p class="ev">${esc(x.ev)}${p.mine ? '' : ` · ${esc(g.on)}'s move`}</p>${x.line ? `<p class="line">Best line: ${esc(x.line)}</p>` : ''}${RV.cur === g.san.length && endNote(rv) ? `<p>${esc(endNote(rv))}</p>` : ''}`;
+  say.innerHTML = `<p class="cls"><i style="background:${c.col}">${c.sym}</i>${esc(moveNo(k))} ${esc(x.head)}</p>${x.body.map(t => `<p>${esc(t)}</p>`).join('')}<p class="ev">${esc(x.ev)}${p.mine ? '' : ` · ${esc(g.on)}'s move`}</p>${x.line ? `<p class="line">Best line: ${esc(x.line)}</p>` : ''}${RV.cur === g.san.length && endNote(rv) ? `<p>${esc(endNote(rv))}</p>` : ''}${nextHint()}`;
   const list = [];
-  if (p.mine && ['mistake', 'blunder', 'missed', 'inaccuracy'].includes(p.cls)) list.push(['Try to find a better move', () => startRetry([k], true)]);
+  const why = p.mine && BAD.has(p.cls) ? whyLine(rv, k) : null;
+  if (why) list.push([why.label, () => showWhy(k)]);
+  if (p.mine && ['mistake', 'blunder', 'missed', 'inaccuracy'].includes(p.cls)) list.push(['Try to find a better move', () => startRetry([k], true), !!why]);
   if (mist.length && !(p.mine && BAD.has(p.cls))) list.push([`Practise my mistakes (${mist.length})`, () => startRetry(mist), true]);
   acts(list);
 }
+/* ---------- play out why a move loses (or what it missed) ---------- */
+function cutLine(fen, pv, kind) {
+  const ms = line(fen, pv, 12).moves;
+  if (kind === 'mate') return ms;
+  let last = -1; ms.forEach((m, i) => { if (m.captured) last = i; });
+  return last < 0 ? ms.slice(0, 4) : ms.slice(0, last + 1);
+}
+function whyLine(rv, k) {
+  const p = rv.P[k], you = p.color;
+  if (p.cls === 'missed') {
+    const ms = cutLine(p.fenBefore, rv.R[k][4], 'loss'), c = line(p.fenBefore, ms.map(m => m.from + m.to + (m.promotion || '')).join(' '), 12).c;
+    const gain = material(c, you) - material(new Chess(p.fenBefore), you), mb = mateFor(rv.R[k][0], you);
+    if (!(mb != null && mb > 0) && (gain < 2 || ms.length < 2)) return null;
+    return { kind: 'missed', fen: p.fenBefore, pv: rv.R[k][4], label: 'Show what I missed' };
+  }
+  const pv = rv.R[k + 1][4]; if (!pv) return null;
+  const mt = mateFor(rv.R[k + 1][0], you);
+  if (mt != null && mt < 0) return mt <= -2 ? { kind: 'mate', fen: p.fenAfter, pv, label: 'Show how it gets mated' } : null;
+  const ms = cutLine(p.fenAfter, pv, 'loss'); if (ms.length < 2) return null;
+  const c0 = new Chess(p.fenAfter), m0 = material(c0, you), c1 = new Chess(p.fenAfter); c1.move(ms[0].san);
+  const cEnd = new Chess(p.fenAfter); ms.forEach(m => cEnd.move(m.san));
+  const total = material(cEnd, you) - m0, first = material(c1, you) - m0;
+  if (total > -2) return null; // nothing much is lost along the line
+  if (ms[0].captured && first <= total && !(ms[1] && ms[1].captured)) return null; // a plain hanging piece: the text already says it
+  const lost = ms.filter(m => m.captured && m.color !== you).sort((a, b) => VAL[b.captured] - VAL[a.captured])[0];
+  return { kind: 'loss', fen: p.fenAfter, pv, label: lost ? `Show how I lose the ${PNAME[lost.captured]}` : 'Show how it loses material' };
+}
+async function showWhy(k) {
+  const rv = RV.rv, w = whyLine(rv, k); if (!w) return;
+  $('#rvSay').insertAdjacentHTML('beforeend', '<p class="ev" id="whyLoad">Working out the line…</p>');
+  let pv = w.pv;
+  try {
+    const job = await Promise.race([Engine.analyse(w.fen, { depth: 16 }), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 3500))]);
+    if (job.lines[0] && job.lines[0].pv.length > pv.split(' ').length && (w.kind !== 'missed' || job.lines[0].pv[0] === pv.split(' ')[0])) pv = job.lines[0].pv.join(' ');
+  } catch (e) {}
+  if (RV.rv !== rv) return;
+  const moves = cutLine(w.fen, pv, w.kind);
+  stopLine();
+  RV.mode = 'line';
+  RV.ln = { k, kind: w.kind, fen0: w.fen, moves, i: 0, timer: null };
+  playLine();
+}
+function stopLine() { if (RV.ln && RV.ln.timer) { clearInterval(RV.ln.timer); RV.ln.timer = null; } }
+function playLine() {
+  const ln = RV.ln; stopLine(); if (ln.i >= ln.moves.length) ln.i = 0;
+  renderLine();
+  ln.timer = setInterval(() => { if (RV.mode !== 'line') return stopLine(); if (ln.i < ln.moves.length) ln.i++; if (ln.i >= ln.moves.length) stopLine(); renderLine(); }, 1300);
+}
+function stepLine(d) { const ln = RV.ln; stopLine(); ln.i = Math.max(0, Math.min(ln.moves.length, ln.i + d)); renderLine(); }
+function renderLine() {
+  const { g, rv } = RV, ln = RV.ln, you = g.c, p = rv.P[ln.k];
+  const c = new Chess(ln.fen0); for (let j = 0; j < ln.i; j++) c.move(ln.moves[j].san);
+  const last = ln.moves[ln.i - 1], nxt = ln.moves[ln.i];
+  cg2.set({ fen: c.fen(), orientation: orient(), turnColor: c.turn() === 'w' ? 'white' : 'black', lastMove: last ? [last.from, last.to] : undefined, check: c.in_check(), movable: { color: undefined, dests: new Map() } });
+  cg2.setAutoShapes(nxt ? [{ orig: nxt.from, dest: nxt.to, brush: nxt.color === you ? 'green' : 'red' }] : []);
+  placeBadge(null); drawGraph();
+  const start = ln.kind === 'missed' ? ln.k : ln.k + 1;
+  const desc = m => m.san.includes('#') ? 'checkmate' : m.captured ? (m.color === you ? `you take his ${PNAME[m.captured]}` : `takes your ${PNAME[m.captured]}`) : m.san.includes('+') ? 'check' : '';
+  const items = ln.moves.map((m, j) => { const t = m.san; const num = (start + j) % 2 === 0 ? `${(start + j) / 2 + 1}.` : `${Math.ceil((start + j) / 2)}…`; const d = desc(m); return `<li class="${j < ln.i ? 'done' : ''}${j === ln.i - 1 ? ' now' : ''}"><span class="n">${num}</span> <b>${esc(t)}</b>${d ? ` <span>${esc(d)}</span>` : ''}</li>`; }).join('');
+  const diff = material(c, you) - material(new Chess(ln.fen0), you);
+  const status = ln.i === 0 ? 'Press play, or step through with ◀ ▶.' : c.in_checkmate() ? 'Checkmate.' : diff < 0 ? `So far you're down ${-diff} point${diff === -1 ? '' : 's'} of material.` : diff > 0 ? `So far you're up ${diff} point${diff === 1 ? '' : 's'} of material.` : 'Material is level so far.';
+  const head = ln.kind === 'missed' ? `What ${sanOf(p.fenBefore, rv.R[ln.k][1])} would have won` : ln.kind === 'mate' ? `How ${moveNo(ln.k)} ${p.san} gets you mated` : `Why ${moveNo(ln.k)} ${p.san} loses material`;
+  $('#rvSay').innerHTML = `<p class="cls"><i style="background:${CLS[p.cls].col}">${CLS[p.cls].sym}</i>${esc(head)}</p><ol class="why">${items}</ol><p class="ev">${esc(status)}</p>`;
+  acts([['◀', () => stepLine(-1), true], [ln.timer ? '❚❚ Pause' : (ln.i >= ln.moves.length ? '↻ Replay' : '▶ Play'), () => { if (ln.timer) { stopLine(); renderLine(); } else playLine(); }], ['▶|', () => stepLine(1), true], ['Back to the review', () => { stopLine(); RV.mode = 'review'; render(); }, true]]);
+  const b = $('#rvActs').querySelectorAll('button'); if (b[0]) b[0].setAttribute('aria-label', 'Previous move in the line'); if (b[2]) b[2].setAttribute('aria-label', 'Next move in the line');
+}
 function go(i) {
   if (!RV.g) return;
+  stopLine();
   if (RV.mode !== 'review') RV.mode = 'review';
   RV.cur = Math.max(0, Math.min(RV.g.san.length, i)); render();
 }
@@ -497,6 +580,7 @@ $('#rvPrevG').addEventListener('click', () => stepGame(1));
 $('#rvNextG').addEventListener('click', () => stepGame(-1));
 document.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', () => {
   if (RV.mode === 'explore' && b.dataset.nav === 'prev') return exUndo();
+  if (RV.mode === 'line') { const ln = RV.ln; return b.dataset.nav === 'prev' ? stepLine(-1) : b.dataset.nav === 'next' ? stepLine(1) : stepLine(b.dataset.nav === 'first' ? -99 : 99); }
   const n = RV.g ? RV.g.san.length : 0;
   go({ first: 0, prev: RV.cur - 1, next: RV.cur + 1, last: n }[b.dataset.nav]);
 }));
@@ -504,6 +588,7 @@ $('#rvFlip').addEventListener('click', () => { RV.flip = !RV.flip; render(); });
 $('#rvBest').addEventListener('click', () => { RV.showBest = !RV.showBest; $('#rvBest').setAttribute('aria-pressed', String(RV.showBest)); render(); });
 document.addEventListener('keydown', e => {
   if ($('#review').hidden || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || !RV.g || RV.mode === 'retry') return;
+  if (RV.mode === 'line') { if (e.key === 'ArrowLeft') { stepLine(-1); e.preventDefault(); } if (e.key === 'ArrowRight') { stepLine(1); e.preventDefault(); } return; }
   if (e.key === 'ArrowLeft') { if (RV.mode === 'explore') exUndo(); else go(RV.cur - 1); e.preventDefault(); }
   if (e.key === 'ArrowRight' && RV.mode === 'review') { go(RV.cur + 1); e.preventDefault(); }
 });

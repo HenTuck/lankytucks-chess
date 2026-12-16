@@ -71,6 +71,7 @@ nav.jump a[aria-current=page]{background:var(--ink);color:var(--paper)}
 .evalbar.flip i{top:0;bottom:auto}
 .evalbar b{position:absolute;left:0;right:0;font:700 9px/1.1 "IBM Plex Sans",sans-serif;text-align:center;bottom:4px;color:#262521}
 .evalbar b.top{bottom:auto;top:4px;color:#f4f1e8}
+.badge[hidden]{display:none!important}
 .badge{position:absolute;z-index:12;width:28px;height:28px;margin:-12px 0 0 -16px;border-radius:50%;display:grid;place-items:center;font:800 13px/1 Archivo,sans-serif;color:#fff;box-shadow:0 2px 6px rgba(0,0,0,.4);pointer-events:none;letter-spacing:-.5px}
 .ctl{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px;justify-content:center}
 .ctl button{min-width:48px;min-height:44px;border-radius:10px;border:1px solid rgba(241,236,223,.3);background:rgba(0,0,0,.15);color:var(--on-felt);font-weight:700;cursor:pointer}
@@ -92,6 +93,13 @@ nav.jump a[aria-current=page]{background:var(--ink);color:var(--paper)}
 .rvcoach .cls i{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font:800 13px/1 Archivo,sans-serif;font-style:normal;color:#fff}
 .rvcoach p{margin:6px 0 0}.rvcoach .ev{font-family:"IBM Plex Mono",monospace;font-size:14px;color:#b9c4b4}
 .rvcoach .line{font-family:"IBM Plex Mono",monospace;font-size:14px;color:#e7c35a;margin-top:6px}
+.rvcoach .next{margin-top:12px;padding:10px 12px;border-radius:10px;background:rgba(80,130,230,.16);border-left:3px solid #7aa7ff}
+.rvcoach .next .pv{font-family:"IBM Plex Mono",monospace;font-size:13px;color:#c9d6f5}
+.rvcoach ol.why{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:4px}
+.rvcoach ol.why li{display:flex;gap:8px;align-items:baseline;padding:5px 10px;border-radius:8px;opacity:.55}
+.rvcoach ol.why li.done{opacity:1}.rvcoach ol.why li.now{background:rgba(231,195,90,.16);outline:1px solid rgba(231,195,90,.5)}
+.rvcoach ol.why .n{font-family:"IBM Plex Mono",monospace;font-size:13px;color:#b9c4b4;min-width:2.6em}
+.rvcoach ol.why b{font-family:"IBM Plex Mono",monospace}.rvcoach ol.why span:last-child{color:#d9e0d4;font-size:14px}
 .mlist{display:grid;grid-template-columns:2.6em minmax(0,1fr) minmax(0,1fr);gap:2px 6px;margin-top:14px;max-height:260px;overflow:auto;background:rgba(0,0,0,.14);border-radius:12px;padding:10px;font-family:"IBM Plex Mono",monospace;font-size:14px}
 .mlist .no{color:#8fa08a;padding:6px 0;text-align:right}
 .mlist button{display:flex;align-items:center;gap:6px;min-height:34px;padding:4px 8px;border-radius:6px;border:0;background:transparent;color:var(--on-felt);font:inherit;cursor:pointer;text-align:left}
