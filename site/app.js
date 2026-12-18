@@ -265,12 +265,18 @@ function renderTop() {
   const low = rated[0];
   const now = new Date(), mStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime() / 1000;
   const month = GAMES.filter(g => g.t >= mStart), rec = ['W', 'D', 'L'].map(r => month.filter(g => g.r === r).length);
+  // current streak: newest game backwards, draws skipped as if they didn't happen
+  let sType = null, sLen = 0;
+  for (let i = GAMES.length - 1; i >= 0; i--) { const r = GAMES[i].r; if (r === 'D') continue; if (!sType) sType = r; if (r !== sType) break; sLen++; }
+  const ten = GAMES.slice(-10), rec10 = ['W', 'D', 'L'].map(r => ten.filter(g => g.r === r).length);
   $('#kpis').innerHTML = [
     [last ? last.me : '–', 'rating now'],
+    [sType ? `${sLen} ${sType === 'W' ? (sLen === 1 ? 'win' : 'wins') : (sLen === 1 ? 'loss' : 'losses')}` : '–', 'current streak (draws skipped)', sType === 'W' ? 'up' : sType === 'L' ? 'dn' : ''],
+    [`${rec10[0]}-${rec10[1]}-${rec10[2]}`, `last ${ten.length} games (W-D-L)`],
     [low && last ? `${last.me - low.me >= 0 ? '+' : '−'}${Math.abs(last.me - low.me)}` : '–', low ? `since your low of ${low.me} on ${new Date(low.t * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''],
     [`${rec[0]}-${rec[1]}-${rec[2]}`, 'this month (W-D-L)'],
     [GAMES.length, 'games since then']
-  ].map(([b, s]) => `<div class="kpi"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+  ].map(([b, s, c]) => `<div class="kpi${c ? ' ' + c : ''}"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
   const recent = GAMES.slice(-30).filter(g => g.chk.status !== 'none');
   const follow = recent.filter(g => g.chk.status !== 'dev'), left = recent.filter(g => g.chk.status === 'dev');
   const slips = {}; left.forEach(g => { const k = `${g.chk.played} instead of ${g.chk.main}`; slips[k] = (slips[k] || 0) + 1; });
