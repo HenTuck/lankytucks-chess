@@ -168,7 +168,8 @@ function build(g, R, partial) {
     const hm = a.length / a.reduce((s, x) => s + 1 / Math.max(x, 1), 0);
     acc[c] = (wm + hm) / 2;
   }
-  return { g, R, P, wins, acc: partial ? null : acc, counts, partial, done: P.length, len: R.length };
+  const bookSet = new Set(P.filter(p => { if (!p.mine) return false; const e = book.mine[L.fenKey(p.fenBefore)]; return e && e.ok.has(L.norm(p.san)); }).map(p => p.i));
+  return { g, R, P, wins, acc: partial ? null : acc, counts, partial, done: P.length, len: R.length, book: bookSet };
 }
 
 /* ---------- explanations ---------- */
@@ -177,6 +178,9 @@ function explain(rv, k) {
   const best = sanOf(p.fenBefore, R[k][1]);
   const out = { head: '', body: [], ev: `${fmt(R[k][0])} → ${fmt(R[k + 1][0])}`, line: '' };
   const bestLine = () => { const l = line(p.fenBefore, R[k][4], 6); return l.moves.length ? lineText(l.moves, k) : ''; };
+  const lm = londonMissed(rv, k);
+  const lonOk = !lm && p.mine && p.cls !== 'plan' && !rv.book.has(k) && (x => x && x.kind === 'setup' && x.uci === p.uci)(london(rv.g, p.fenBefore, rv.R[k], k));
+  const leftPlan = () => { if (lonOk) out.body.unshift('It keeps your London setup.'); if (lm) out.body.push(lm.kind === 'plan' ? `This leaves your London plan, which was ${lm.san} (brown arrow).` : `Your London move here was ${lm.san} (brown arrow), keeping your setup at ${fmt(lm.ev)}.`); };
   switch (p.cls) {
     case 'brilliant': out.head = `${p.san} is brilliant!`; out.body.push('A real sacrifice, and the engine says it works.'); break;
     case 'great': out.head = `${p.san} is the only move!`; out.body.push('Everything else lets the position slip.'); break;
@@ -212,6 +216,7 @@ function explain(rv, k) {
       out.line = bestLine();
     }
   }
+  leftPlan();
   return out;
 }
 
@@ -221,13 +226,65 @@ let RV = { g: null, rv: null, cur: 0, mode: 'review', flip: false, showBest: fal
 const cg2 = Chessground(rvEl, {
   coordinates: true, animation: { duration: 150 }, highlight: { lastMove: true, check: true },
   movable: { free: false, color: 'both', showDests: true, events: { after: (o, d) => onRvMove(o, d) } },
-  premovable: { enabled: false }, draggable: { showGhost: true }, drawable: { enabled: true, visible: true }
+  premovable: { enabled: false }, draggable: { showGhost: true },
+  drawable: { enabled: true, visible: true, brushes: { brown: { key: 'br', color: '#a37945', opacity: 1, lineWidth: 10 } } }
 });
 const rvRO = new ResizeObserver(() => { if (!rvEl.clientWidth) return; cg2.redrawAll(); drawGraph(); }); rvRO.observe(rvEl);
 function posAt(i) { const c = new Chess(); for (let j = 0; j < i; j++) c.move(RV.g.san[j]); return c; }
 function destsOf(ch) { const m = new Map(); for (const mv of ch.moves({ verbose: true })) { if (!m.has(mv.from)) m.set(mv.from, []); m.get(mv.from).push(mv.to); } return m; }
 function lastOf(ch) { const h = ch.history({ verbose: true }); const m = h[h.length - 1]; return m ? [m.from, m.to] : undefined; }
 const orient = () => (RV.g.c === 'w') !== RV.flip ? 'white' : 'black';
+/* ---------- your London: the move that keeps you in it ----------
+   In a position from your repertoire it's the plan move. Off the book, in the first 12 moves, it's the next
+   London setup move (d4, Bf4, e3, Nf3, c3, Bd3, Nbd2, O-O, h3, mirrored for Black), if Stockfish rates it
+   within 6% win chance of its own best move. Those checks run in the browser and are remembered. */
+const SETUP = { w: [['p', 'd4'], ['b', 'f4'], ['p', 'e3'], ['n', 'f3'], ['p', 'c3'], ['b', 'd3'], ['n', 'd2'], ['k', 'g1'], ['p', 'h3']],
+                b: [['p', 'd5'], ['b', 'f5'], ['p', 'e6'], ['n', 'f6'], ['p', 'c6'], ['b', 'd6'], ['n', 'd7'], ['k', 'g8'], ['p', 'h6']] };
+const setupMemo = (m => Object.keys(m).length > 3000 ? {} : m)(L.store.get('lt-setup', {})), setupBusy = new Set();
+const uciOf = m => m.from + m.to + (m.promotion || '');
+function setupCands(c, color) {
+  const out = [], moves = c.moves({ verbose: true });
+  for (const [pc, sq] of SETUP[color]) {
+    const there = c.get(sq); if (there && there.type === pc && there.color === color) continue;
+    const m = moves.find(x => x.piece === pc && x.to === sq && (pc !== 'k' || x.flags.includes('k')));
+    if (m) out.push(m); if (out.length === 2) break;
+  }
+  return out;
+}
+function london(g, fen, rec, ply) {
+  const e = L.BOOK[g.c].mine[L.fenKey(fen)];
+  if (e) { const m = new Chess(fen).move(e.main); return m ? { uci: uciOf(m), san: m.san, kind: 'plan' } : null; }
+  if (ply >= 24 || !rec || !rec[1]) return null;
+  const key = fen.split(' ').slice(0, 4).join(' ');
+  if (key in setupMemo) return setupMemo[key];
+  const c = new Chess(fen); if (c.in_check()) return null;
+  const cands = setupCands(c, g.c), wb = winFor(rec[0], g.c); if (!cands.length) { setupMemo[key] = null; return null; }
+  for (const m of cands) {
+    if (uciOf(m) === rec[1]) return (setupMemo[key] = { uci: uciOf(m), san: m.san, kind: 'setup', ev: rec[0] });
+    if (uciOf(m) === rec[3] && rec[2] != null && wb - winFor(rec[2], g.c) <= 6) return (setupMemo[key] = { uci: uciOf(m), san: m.san, kind: 'setup', ev: rec[2] });
+  }
+  if (!setupBusy.has(key)) {
+    setupBusy.add(key);
+    (async () => {
+      let res = null;
+      try {
+        for (const m of cands) {
+          const a = new Chess(fen); a.move(m.san);
+          const ev = a.game_over() ? terminalRec(a)[0] : toRec(await Engine.analyse(a.fen(), { depth: 12 }))[0];
+          if (wb - winFor(ev, g.c) <= 6) { res = { uci: uciOf(m), san: m.san, kind: 'setup', ev }; break; }
+        }
+      } catch (err) { setupBusy.delete(key); return; }
+      setupMemo[key] = res; setupBusy.delete(key); L.store.set('lt-setup', setupMemo);
+      if (RV.g === g && RV.mode === 'review') decorate(posAt(RV.cur));
+    })();
+  }
+  return null;
+}
+// the London move you should have played instead of move k (null if you played it, or it was already in your plan)
+function londonMissed(rv, k) {
+  const p = rv.P[k]; if (!p || !p.mine || p.cls === 'plan' || rv.book.has(k)) return null;
+  const m = london(rv.g, p.fenBefore, rv.R[k], k); return m && m.uci !== p.uci ? m : null;
+}
 function arrow(fen, uci, brush) { if (!uci) return []; const m = playUci(new Chess(fen), uci); return m ? [{ orig: m.from, dest: m.to, brush }] : []; }
 
 function render() {
@@ -245,10 +302,13 @@ function decorate(ch) {
   let shapes = [], badge = null;
   if (RV.mode === 'review' && rv && RV.cur > 0 && rv.P[RV.cur - 1]) {
     const p = rv.P[RV.cur - 1]; badge = p;
-    if (BAD.has(p.cls) && p.mine) shapes = arrow(p.fenBefore, rv.R[RV.cur - 1][1], 'green');
+    const lm = londonMissed(rv, RV.cur - 1), lu = lm ? lm.uci : null;
+    if (lu) shapes = arrow(p.fenBefore, lu, 'brown');
+    if (BAD.has(p.cls) && p.mine && rv.R[RV.cur - 1][1] !== lu) shapes = shapes.concat(arrow(p.fenBefore, rv.R[RV.cur - 1][1], 'green'));
   }
   const bestHere = RV.mode === 'review' && rv && rv.R[RV.cur] && rv.R[RV.cur][1] && !ch.game_over();
-  if (bestHere && (turn === g.c || RV.showBest)) shapes = shapes.concat(arrow(fen, rv.R[RV.cur][1], 'blue'));
+  const lonHere = bestHere && turn === g.c ? london(g, fen, rv.R[RV.cur], RV.cur) : null;
+  if (bestHere && (turn === g.c || RV.showBest)) shapes = shapes.concat(arrow(fen, lonHere ? lonHere.uci : rv.R[RV.cur][1], 'blue'));
   if (RV.mode === 'explore' && RV.ex.rec && RV.ex.rec[1]) shapes = arrow(fen, RV.ex.rec[1], 'blue');
   if (RV.mode === 'retry' && RV.retry.hintShown) shapes = arrow(fen, rv.R[RV.cur][1], 'green');
   cg2.setAutoShapes(shapes);
@@ -322,9 +382,9 @@ function buildSummary() {
   if (!rv) { $('#rvQual').innerHTML = ''; $('#rvKeys').innerHTML = ''; buildSummary.sig = null; return; }
   $('#rvQual').innerHTML = `<thead><tr><th>Move</th><th class="n">You</th><th class="n">${esc(g.on)}</th></tr></thead><tbody>` +
     ORDER.filter(k => k !== 'plan' || rv.counts[g.c].plan).map(k => `<tr><td><i style="background:${CLS[k].col}">${CLS[k].sym}</i>${CLS[k].name}</td><td class="n">${rv.counts[g.c][k]}</td><td class="n">${k === 'plan' ? '' : rv.counts[opp][k]}</td></tr>`).join('') + '</tbody>';
-  const keys = rv.P.filter(p => (p.mine && ['blunder', 'mistake', 'missed', 'brilliant'].includes(p.cls)) || (!p.mine && p.cls === 'blunder'));
-  const sig = keys.slice(0, 10).map(p => p.i).join(','); if (buildSummary.sig === RV.g.id + sig) return; buildSummary.sig = RV.g.id + sig;
-  $('#rvKeys').innerHTML = keys.length ? '<span style="width:100%;font-size:14px;color:#b9c4b4">Key moments: your mistakes and his blunders</span>' + keys.slice(0, 10).map(p => `<button type="button" data-p="${p.i + 1}"><b style="color:${CLS[p.cls].col}">${CLS[p.cls].sym}</b> ${esc(moveNo(p.i))} ${esc(p.san)}${p.mine ? '' : ' (him)'}</button>`).join('') : '';
+  const keys = rv.P.filter(p => p.mine && ['blunder', 'mistake', 'missed', 'brilliant'].includes(p.cls));
+  const sig = keys.slice(0, 12).map(p => p.i).join(','); if (buildSummary.sig === RV.g.id + sig) return; buildSummary.sig = RV.g.id + sig;
+  $('#rvKeys').innerHTML = keys.length ? '<span style="width:100%;font-size:14px;color:#b9c4b4">Your key moments</span>' + keys.slice(0, 12).map(p => `<button type="button" data-p="${p.i + 1}"><b style="color:${CLS[p.cls].col}">${CLS[p.cls].sym}</b> ${esc(moveNo(p.i))} ${esc(p.san)}</button>`).join('') : '';
   $('#rvKeys').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { go(+b.dataset.p); if (innerWidth > 900) $('#review').scrollIntoView({ block: 'start' }); }));
 }
 function acts(list) {
@@ -334,7 +394,9 @@ function acts(list) {
 function nextHint() {
   const { g, rv } = RV; if (!rv || RV.mode !== 'review') return '';
   const ch = posAt(RV.cur), r = rv.R[RV.cur]; if (ch.turn() !== g.c || ch.game_over() || !r || !r[1]) return '';
-  const best = sanOf(ch.fen(), r[1]), mt = mateFor(r[0], g.c), l = line(ch.fen(), r[4], 5);
+  const best = sanOf(ch.fen(), r[1]), mt = mateFor(r[0], g.c), l = line(ch.fen(), r[4], 5), lon = london(g, ch.fen(), r, RV.cur);
+  if (lon && !(mt != null && mt > 0) && lon.uci !== r[1]) return `<p class="next"><b>Your move.</b> ${lon.kind === 'plan' ? 'Your London plan' : 'Your London setup move'}: <b>${esc(lon.san)}</b>${lon.ev != null ? ` (${esc(fmt(lon.ev))})` : ''}, shown by the blue arrow. The engine's first choice is ${esc(best)} (${esc(fmt(r[0]))}).</p>`;
+  if (lon && lon.uci === r[1] && !(mt != null && mt > 0)) return `<p class="next"><b>Your move.</b> Best here: <b>${esc(best)}</b> (${esc(fmt(r[0]))}), and it's ${lon.kind === 'plan' ? 'your London plan' : 'a London setup move'} too. Shown by the blue arrow.</p>`;
   return `<p class="next"><b>Your move.</b> Best here: <b>${esc(best)}</b> (${esc(fmt(r[0]))}${mt != null && mt > 0 ? `, mate in ${mt}` : ''}), shown by the blue arrow.${l.moves.length > 1 ? `<br><span class="pv">${esc(lineText(l.moves, RV.cur))}</span>` : ''}</p>`;
 }
 const myMistakes = () => RV.rv ? RV.rv.P.filter(p => p.mine && ['mistake', 'blunder', 'missed'].includes(p.cls)).map(p => p.i) : [];
