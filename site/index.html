@@ -203,6 +203,15 @@ cg-board square.check{background:radial-gradient(ellipse at center,rgba(228,87,4
 .pzstats b{display:block;font:800 24px/1.1 Archivo,sans-serif}
 .pzstats span{font-size:13px;color:#b9c4b4}
 @media(max-width:600px){.pzstats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pzsync{margin-top:14px;background:rgba(0,0,0,.14);border-radius:12px;padding:12px 14px;font-size:15px}
+.pzsync summary{cursor:pointer;font-weight:700}
+.pzsync summary span{font-weight:500;font-size:13px;color:#b9c4b4;margin-left:6px}
+.pzsync summary span[data-k=ok]{color:#8fd19e}.pzsync summary span[data-k=bad]{color:#f5a27c}
+.pzsync ol{padding-left:20px;margin:8px 0}.pzsync li{margin:4px 0}.pzsync a{color:#e7c35a}
+.pzsync code{font-family:"IBM Plex Mono",monospace;font-size:13px}
+.pzsync .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.pzsync .row[hidden]{display:none}
+.pzsync input{flex:1;min-width:0;min-height:44px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.2);color:var(--on-felt);padding:0 12px;font:15px "IBM Plex Mono",monospace}
+.pzsync .ev{font-size:13px;color:#b9c4b4;margin:8px 0 0}
 .rvcoach .msg.fail{color:#f5a27c}.rvcoach .msg.tip{color:#b9c4b4}
 .rvcoach .gcls{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;font:800 10px/1 Archivo,sans-serif;font-style:normal;color:#fff;margin-right:8px;vertical-align:-4px}
 </style>
@@ -216,6 +225,22 @@ cg-board square.check{background:radial-gradient(ellipse at center,rgba(228,87,4
         <div class="coach rvcoach" style="margin-top:0" aria-live="polite"><div id="pzSay"><p>Loading…</p></div><div class="row" id="pzActs"></div></div>
         <div class="pzstats" id="pzStats" style="margin-top:12px"></div>
         <p class="rvnote" id="pzNote"></p>
+        <details class="pzsync" id="pzSync">
+          <summary>Sync across devices <span id="pzSyncState"></span></summary>
+          <div id="pzHow">
+            <p>Your progress is saved in your GitHub repo (on a separate <code>progress</code> branch that doesn't touch the site), so every device shares it. Each device needs a GitHub token once:</p>
+            <ol>
+              <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub's new fine-grained token page</a>.</li>
+              <li>Give it a name and an expiry. Under <b>Repository access</b>, choose <b>Only select repositories</b> and pick <b>lankytucks-chess</b>.</li>
+              <li>Under <b>Permissions</b>, set <b>Contents</b> to <b>Read and write</b>. Nothing else is needed.</li>
+              <li>Generate it, copy it and paste it below. Don't share it or paste it anywhere else. You can use the same token on each device or make one per device.</li>
+            </ol>
+          </div>
+          <div class="row" id="pzTokRow"><input type="password" id="pzTok" autocomplete="off" spellcheck="false" placeholder="github_pat_…" aria-label="GitHub token"><button type="button" class="btn" id="pzTokSave">Connect</button></div>
+          <p class="ev" id="pzSyncMsg" aria-live="polite"></p>
+          <div class="row"><button type="button" class="btn ghost" id="pzTokOff" hidden>Disconnect this device</button></div>
+          <p class="ev">The token is stored only in this browser, and it can only change files in this one repo.</p>
+        </details>
       </div>
     </div>
   </div>

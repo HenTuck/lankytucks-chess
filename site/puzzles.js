@@ -4,15 +4,28 @@
    the position wasn't already lost and there was something clear to find (one standout move, or a
    winning position to keep). Get it right first time, with no hint, and it comes back in 3 days,
    then 7, 16, 35 and 80. Miss it, take a hint or ask for the answer and it comes back tomorrow.
-   Progress is saved in this browser. */
+   Progress is saved in this browser and, once a GitHub token is added, synced through the repo's
+   progress branch so every device shares it. */
 const L = window.LT, K = window.REVIEW.kit;
 const $ = s => document.querySelector(s), esc = L.esc;
 const NEW_PER_DAY = 10, GAPS = [3, 7, 16, 35, 80], TOL = 5, LEARNED = 3;
 const today = () => { const d = new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); };
+// one entry per puzzle: b box, due day, n attempts, ok correct, t last try (ms), fd first day, ld last day, r last result
 const ST = L.store.get('lt-pz', {});
-let DAY = L.store.get('lt-pz-day', null);
-function day() { if (!DAY || DAY.d !== today()) DAY = { d: today(), ok: 0, bad: 0, nw: 0, extra: 0 }; return DAY; }
+let DAY = L.store.get('lt-pz-day', null); // { d: day, extra: extra new puzzles asked for that day }
+function day() { if (!DAY || DAY.d !== today()) DAY = { d: today(), extra: 0 }; return DAY; }
 const save = () => { L.store.set('lt-pz', ST); L.store.set('lt-pz-day', day()); };
+(() => { // progress saved before syncing existed: all of it is from the feature's first day
+  let ch = false; const now = Date.now();
+  for (const s of Object.values(ST)) if (!s.skip && s.t == null) { s.t = now; s.fd = s.ld = today(); s.r = s.b > 0 ? 1 : 0; ch = true; }
+  if (DAY && 'ok' in DAY) { DAY = { d: DAY.d, extra: DAY.extra || 0 }; ch = true; }
+  if (ch) save();
+})();
+function todayStats() {
+  const t = today(), o = { ok: 0, bad: 0, nw: 0 };
+  for (const s of Object.values(ST)) { if (s.skip) continue; if (s.ld === t) s.r ? o.ok++ : o.bad++; if (s.fd === t) o.nw++; }
+  return o;
+}
 
 function candidates() {
   const out = [];
@@ -38,7 +51,7 @@ function deck() {
   const all = candidates(), t = today(), d = day();
   const due = all.filter(p => ST[p.id] && !ST[p.id].skip && ST[p.id].due <= t).sort((a, b) => ST[a.id].due - ST[b.id].due || b.g.t - a.g.t);
   const fresh = all.filter(p => !ST[p.id]).sort((a, b) => b.g.t - a.g.t || a.i - b.i);
-  const left = Math.max(0, NEW_PER_DAY + d.extra - d.nw);
+  const left = Math.max(0, NEW_PER_DAY + d.extra - todayStats().nw);
   const learned = all.filter(p => ST[p.id] && !ST[p.id].skip && ST[p.id].b >= LEARNED).length;
   const later = all.map(p => ST[p.id]).filter(s => s && !s.skip && s.due > t).map(s => s.due);
   return { all, due, fresh, learned, list: due.concat(fresh.slice(0, left)), nextDue: later.length ? Math.min(...later) : null };
@@ -65,10 +78,10 @@ const dateOf = t => new Date(t * 1000).toLocaleDateString('en-GB', { day: 'numer
 const inDays = n => n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`;
 
 function stats(D) {
-  const d = day();
+  const d = todayStats();
   $('#pzStats').innerHTML = [[D.list.length, 'left today'], [D.due.length, 'due for review'], [D.fresh.length, 'not seen yet'], [D.learned, 'learned']]
     .map(([n, t]) => `<div><b>${n}</b><span>${t}</span></div>`).join('');
-  $('#pzNote').textContent = (d.ok + d.bad ? `Today: ${d.ok} right first time, ${d.bad} missed. ` : '') + `${D.all.length} puzzles from ${new Set(D.all.map(p => p.g.id)).size} games. Progress is saved in this browser.`;
+  $('#pzNote').textContent = (d.ok + d.bad ? `Today: ${d.ok} right first time, ${d.bad} missed. ` : '') + `${D.all.length} puzzles from ${new Set(D.all.map(p => p.g.id)).size} games. ` + (SYNC.token ? 'Progress syncs across your devices.' : 'Progress is saved in this browser only: set up sync below to share it across devices.');
   navCount(D.list.length);
 }
 function navCount(n) {
@@ -85,11 +98,11 @@ function next() {
 }
 function empty(D) {
   PZ = null; cg.set({ movable: { color: undefined, dests: new Map() } }); cg.setAutoShapes([]);
-  const d = day();
+  const d = todayStats();
   const when = D.nextDue != null ? ` Your next review is due ${inDays(D.nextDue - today())}.` : '';
   if (!D.all.length) { $('#pzSay').innerHTML = `<p>${window.REVIEW.loaded ? 'No puzzles yet: they appear once your games have been analysed.' : 'Loading the analysis…'}</p>`; acts([]); return; }
   $('#pzSay').innerHTML = `<p class="cls">That's today's set done.</p><p>${d.ok} right first time, ${d.bad} missed.${when}</p>`;
-  acts(D.fresh.length ? [[`Do ${Math.min(NEW_PER_DAY, D.fresh.length)} more`, () => { day().extra += NEW_PER_DAY; save(); next(); }]] : []);
+  acts(D.fresh.length ? [[`Do ${Math.min(NEW_PER_DAY, D.fresh.length)} more`, () => { day().extra += NEW_PER_DAY; save(); syncSoon(); next(); }]] : []);
 }
 
 function show(p, D) {
@@ -99,7 +112,7 @@ function show(p, D) {
   let prevFen = null; if (last) { const b = new Chess(fen); b.undo(); prevFen = b.fen(); }
   const gm = new Chess(fen).move(g.san[p.i]);
   const rec = p.R[p.i];
-  if (!gm || gm.from + gm.to + (gm.promotion || '') === rec[1]) { ST[p.id] = { skip: 1 }; save(); return next(); }
+  if (!gm || gm.from + gm.to + (gm.promotion || '') === rec[1]) { ST[p.id] = { skip: 1, t: Date.now() }; save(); return next(); }
   const t = ++token;
   PZ = { p, fen, ch, rec, game: gm, failed: false, hint: false, done: false, checking: false, isNew: !ST[p.id] };
   const title = p.kind === 'mate' ? `Find mate in ${p.mate}` : p.kind === 'punish' ? 'Your opponent just slipped. Punish it.' : 'Find the best move';
@@ -151,11 +164,10 @@ function wrong(mv, why) {
   const t = token; setTimeout(() => { if (t === token) resetBoard(); }, 700);
 }
 function record(ok) {
-  const p = PZ.p, s = ST[p.id] && !ST[p.id].skip ? ST[p.id] : { b: 0, n: 0, ok: 0 }, d = day();
-  s.n++;
+  const p = PZ.p, s = ST[p.id] && !ST[p.id].skip ? ST[p.id] : { b: 0, n: 0, ok: 0, fd: today() };
+  s.n++; s.t = Date.now(); s.ld = today(); s.r = ok ? 1 : 0;
   if (ok) { s.ok++; s.due = today() + GAPS[Math.min(s.b, GAPS.length - 1)]; s.b++; } else { s.b = 0; s.due = today() + 1; }
-  ST[p.id] = s; if (ok) d.ok++; else d.bad++; if (PZ.isNew) d.nw++;
-  save(); return s;
+  ST[p.id] = s; save(); syncSoon(); return s;
 }
 function gameCls(p) { return p.kind === 'punish' && p.wb >= 55 ? 'missed' : p.loss <= 18 ? 'mistake' : 'blunder'; }
 function solved(mv, alt, score) { finish(mv, alt ? 'alt' : 'best', score); }
@@ -199,6 +211,88 @@ function playLine(moves) {
     k++;
   }, 1100);
 }
+
+/* ---------- sync across devices: puzzles.json on the repo's progress branch ---------- */
+const API = 'https://api.github.com/repos/HenTuck/lankytucks-chess/contents/puzzles.json';
+const SYNC = { token: (() => { try { return localStorage.getItem('lt-gh-token') || ''; } catch (e) { return ''; } })(), busy: false, again: false, timer: null };
+const KEYS = ['skip', 'b', 'due', 'n', 'ok', 't', 'fd', 'ld', 'r'];
+const entry = s => '{' + KEYS.filter(k => s[k] != null).map(k => `"${k}":${JSON.stringify(s[k])}`).join(',') + '}';
+const serialize = (st, d) => `{"v":1,"day":${d ? `{"d":${d.d},"extra":${d.extra || 0}}` : 'null'},"st":{\n` + Object.keys(st).sort().map(id => `${JSON.stringify(id)}:${entry(st[id])}`).join(',\n') + '\n}}\n';
+const enc = t => btoa(unescape(encodeURIComponent(t))), dec = b => decodeURIComponent(escape(atob(b.replace(/\s/g, ''))));
+class SyncError extends Error {}
+async function gh(method, body) {
+  const r = await fetch(method === 'GET' ? API + '?ref=progress' : API, { method, cache: 'no-store',
+    headers: { Authorization: 'Bearer ' + SYNC.token, Accept: 'application/vnd.github+json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined });
+  if (r.ok) return r.json();
+  if (r.status === 409 || (r.status === 422 && method === 'PUT')) return { conflict: true };
+  throw new SyncError(r.status === 401 ? "GitHub didn't accept that token (it may have expired)."
+    : r.status === 403 ? (method === 'PUT' ? 'The token can read but not save: set Contents to "Read and write".' : 'The token is not allowed to read this repo.')
+    : r.status === 404 ? 'The token has no access to lankytucks-chess: pick it under "Only select repositories".'
+    : `GitHub answered ${r.status}.`);
+}
+function mergeIn(rem) {
+  let ch = false;
+  for (const [id, r] of Object.entries((rem && rem.st) || {})) {
+    const l = ST[id];
+    if (!l || (r.t || 0) > (l.t || 0)) { ST[id] = r; ch = true; }
+  }
+  const rd = rem && rem.day, d = day();
+  if (rd && rd.d === d.d && (rd.extra || 0) > d.extra) { d.extra = rd.extra; ch = true; }
+  return ch;
+}
+function syncState(text, kind) {
+  const el = $('#pzSyncState'); if (el) { el.textContent = text; el.dataset.k = kind || ''; }
+}
+async function sync() {
+  if (!SYNC.token) return;
+  if (SYNC.busy) { SYNC.again = true; return; }
+  SYNC.busy = true; syncState('syncing…');
+  try {
+    for (let tries = 0; tries < 4; tries++) {
+      const f = await gh('GET'), rem = JSON.parse(dec(f.content || '') || '{}');
+      if (mergeIn(rem)) { save(); afterMerge(); }
+      const text = serialize(ST, day());
+      if (text === serialize(rem.st || {}, rem.day)) break;
+      const put = await gh('PUT', { message: 'Puzzle progress', content: enc(text), sha: f.sha, branch: 'progress' });
+      if (!put.conflict) break;
+    }
+    syncState('synced ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), 'ok');
+    $('#pzSyncMsg').textContent = '';
+  } catch (e) {
+    syncState('not synced', 'bad');
+    $('#pzSyncMsg').textContent = e instanceof SyncError ? e.message : "Couldn't reach GitHub just now. It will try again next time.";
+  } finally {
+    SYNC.busy = false;
+    if (SYNC.again) { SYNC.again = false; sync(); }
+  }
+}
+function syncSoon() { if (!SYNC.token) return; clearTimeout(SYNC.timer); SYNC.timer = setTimeout(sync, 1500); }
+function afterMerge() {
+  const D = deck(); navCount(D.list.length);
+  if ($('#puzzles').hidden) return;
+  const s = PZ && ST[PZ.p.id]; // the puzzle on screen was already done on another device: move on
+  if (!PZ || (!PZ.done && s && (s.skip || s.due > today()))) next(); else stats(D);
+}
+function syncUi() {
+  const on = !!SYNC.token;
+  $('#pzTokRow').hidden = on; $('#pzTokOff').hidden = !on; $('#pzHow').hidden = on;
+  if (!on) syncState('off');
+}
+$('#pzTokSave').addEventListener('click', async () => {
+  const t = $('#pzTok').value.trim(); if (!t) return;
+  SYNC.token = t; $('#pzSyncMsg').textContent = 'Checking the token…';
+  try { await gh('GET'); } catch (e) { SYNC.token = ''; $('#pzSyncMsg').textContent = e instanceof SyncError ? e.message : "Couldn't reach GitHub. Try again."; return; }
+  try { localStorage.setItem('lt-gh-token', t); } catch (e) {}
+  $('#pzTok').value = ''; syncUi(); await sync(); if (window.REVIEW.loaded) stats(deck());
+});
+$('#pzTokOff').addEventListener('click', () => {
+  try { localStorage.removeItem('lt-gh-token'); } catch (e) {}
+  SYNC.token = ''; syncUi(); $('#pzSyncMsg').textContent = 'Disconnected. Progress on this device stays here; the copy on GitHub is kept.';
+  if (window.REVIEW.loaded) stats(deck());
+});
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
+syncUi(); sync();
 
 window.PUZZLES = {
   peek() { return PZ && { fen: PZ.fen, best: PZ.rec[1], second: PZ.rec[3], game: PZ.game.from + PZ.game.to, side: PZ.p.g.c, done: PZ.done }; },
