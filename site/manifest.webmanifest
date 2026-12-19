@@ -1,13 +1,22 @@
 {
+  "id": "./",
   "name": "LankyTucks 10 min",
   "short_name": "LankyTucks",
+  "description": "Review your 10 minute chess games, puzzles from your own mistakes, and your London openings.",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#1d3b32",
   "theme_color": "#1d3b32",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Review my last game", "short_name": "Review", "url": "./#review", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Puzzles", "short_name": "Puzzles", "url": "./#puzzles", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Openings", "short_name": "Openings", "url": "./#openings", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
   ]
 }
