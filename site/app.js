@@ -453,6 +453,25 @@ async function liveCheck() {
   if (fresh.length) { store.set('lt-imported', [...store.get('lt-imported', []), ...fresh]); renderAll(); if (window.REVIEW) REVIEW.refresh(); }
 }
 setTimeout(liveCheck, 1500);
+
+/* ---------- refresh (the installed app has no browser reload button) ---------- */
+// A fresh address for the page skips any cached copy; the scripts carry the deploy's version in their address.
+if (/[?&]r=\d/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
+const refreshBtn = $('#refresh');
+refreshBtn.addEventListener('click', () => { refreshBtn.classList.add('busy'); location.replace(location.pathname + '?r=' + Date.now() + location.hash); });
+const myVersion = (document.querySelector('script[src^="app.js"]') || {}).src?.split('v=')[1] || '';
+let lastLook = Date.now();
+async function lookForUpdates() {
+  lastLook = Date.now();
+  liveCheck(); // new games appear without reloading
+  try { // a newer deploy of the site: light up the refresh button
+    const html = await (await fetch(location.pathname + '?r=' + Date.now(), { cache: 'no-store' })).text();
+    const v = (html.match(/app\.js\?v=([^"']+)/) || [])[1];
+    if (v && myVersion && v !== myVersion) { refreshBtn.classList.add('new'); refreshBtn.title = 'A new version is ready: tap to refresh'; }
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - lastLook > 60000) lookForUpdates(); });
+setInterval(() => { if (document.visibilityState === 'visible') lookForUpdates(); }, 15 * 60000);
 function renderAll() { loadGames(); renderTop(); drawRating(); renderClock(); drawClock(); renderHabits(); renderTable(); renderUpdate(); if (S.mode === 'fix') renderQueue(!S.game); }
 renderAll();
 window.LT = { ERA, get games() { return GAMES; }, BOOK, esc, when, day, mmss, HOW, opening, store, norm, fenKey, pct, renderTable, renderAll, cgRedraw: () => { if (boardEl.clientWidth) cg.redrawAll(); } };
