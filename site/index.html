@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LankyTucks 10 min</title>
-<meta name="claude:search" content="A personal chess training site for one player's 10-minute games on chess.com. It reviews each game with an engine: move-by-move quality labels, accuracy, an evaluation bar and graph, best-move arrows, explanations, practice of your own mistakes, and free analysis of your own lines. It also drills opening slips against a London System plan and tracks rating, accuracy, clock and habit stats. Green felt board panels on bone paper; similar to a post-game analysis board plus a stats dashboard.">
+<meta name="claude:search" content="A personal chess training site for one player's 10-minute games on chess.com. It reviews each game with an engine: move-by-move quality labels, accuracy, an evaluation bar and graph, best-move arrows, explanations, practice of your own mistakes, and free analysis of your own lines. It turns your own blunders and missed wins into puzzles with spaced repetition. It also drills opening slips against a London System plan and tracks rating, accuracy, clock and habit stats. Green felt board panels on bone paper; similar to a post-game analysis board plus a stats dashboard.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -50,6 +50,7 @@ nav.jump{display:flex;gap:6px;overflow-x:auto;padding:10px max(5vw,16px);border-
 nav.jump a{flex:none;text-decoration:none;padding:8px 14px;border-radius:999px;font-weight:600;font-size:15px}
 nav.jump a:hover{background:var(--bg)}
 nav.jump a[aria-current=page]{background:var(--ink);color:var(--paper)}
+nav.jump a .cnt{display:inline-block;margin-left:6px;padding:0 7px;border-radius:999px;background:var(--acc);color:#fff;font-size:12px;line-height:18px;vertical-align:1px}
 .view[hidden]{display:none!important}
 @media(min-width:900px){nav.jump{position:sticky;top:0;z-index:20}}
 </style>
@@ -59,7 +60,7 @@ nav.jump a[aria-current=page]{background:var(--ink);color:var(--paper)}
     <div class="kpis" id="kpis"><div class="kpi"><b>…</b><span>loading your games</span></div></div>
   </div>
 </header>
-<nav class="jump" aria-label="Views"><a href="#review">Review</a><a href="#openings">Openings</a><a href="#progress">Progress</a><a href="#games">Games</a></nav>
+<nav class="jump" aria-label="Views"><a href="#review">Review</a><a href="#puzzles">Puzzles</a><a href="#openings">Openings</a><a href="#progress">Progress</a><a href="#games">Games</a></nav>
 
 <style>
 .rv{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:clamp(20px,3vw,40px);align-items:start;margin-top:16px}
@@ -195,6 +196,30 @@ cg-board square.check{background:radial-gradient(ellipse at center,rgba(228,87,4
 .planbar b{display:block;font:800 26px/1.1 Archivo,sans-serif}
 @media(max-width:600px){.planbar{grid-template-columns:minmax(0,1fr)}}
 </style>
+<style>
+.pzstats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.pzstats div{background:rgba(0,0,0,.16);border-radius:12px;padding:10px 12px}
+.pzstats b{display:block;font:800 24px/1.1 Archivo,sans-serif}
+.pzstats span{font-size:13px;color:#b9c4b4}
+@media(max-width:600px){.pzstats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.rvcoach .msg.fail{color:#f5a27c}.rvcoach .msg.tip{color:#b9c4b4}
+.rvcoach .gcls{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;font:800 10px/1 Archivo,sans-serif;font-style:normal;color:#fff;margin-right:8px;vertical-align:-4px}
+</style>
+<section class="band felt view" id="puzzles">
+  <div class="wrap">
+    <h2>Puzzles from your own games</h2>
+    <p class="mute" style="margin:10px 0 0;max-width:70ch">Every position where you blundered or missed a win. Solve one first time and it comes back in 3 days, then a week, then longer. Miss it and it's back tomorrow. Ten new ones a day.</p>
+    <div class="trainer">
+      <div class="boardbox"><div class="board" id="pzboard"></div></div>
+      <div>
+        <div class="coach rvcoach" style="margin-top:0" aria-live="polite"><div id="pzSay"><p>Loading…</p></div><div class="row" id="pzActs"></div></div>
+        <div class="pzstats" id="pzStats" style="margin-top:12px"></div>
+        <p class="rvnote" id="pzNote"></p>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section class="band felt view" id="openings">
   <div class="wrap">
     <h2>Fix your openings, one game at a time</h2>
@@ -320,5 +345,6 @@ footer{padding:28px max(5vw,16px);color:var(--mute);font-size:14px}
 <script src="games.js?v=__V__"></script>
 <script src="app.js?v=__V__"></script>
 <script src="review.js?v=__V__"></script>
+<script src="puzzles.js?v=__V__"></script>
 </body>
 </html>

@@ -5,6 +5,7 @@
 A personal chess training site for my 10-minute games on chess.com:
 
 - **Review**: every game analysed by Stockfish, with move-quality badges, accuracy, an evaluation bar and graph, best-move arrows, plain-English explanations, "practise my mistakes", and free analysis of your own lines (Stockfish.js runs in the browser).
+- **Puzzles**: every position where you blundered or missed a win becomes a puzzle. Solve it first time and it comes back in 3, 7, 16, 35 then 80 days; miss it and it comes back tomorrow. Ten new ones a day; progress is saved in your browser.
 - **Openings**: finds where I left my London System plan in recent games and drills the right move on a board.
 - **Progress**: rating, accuracy, clock and habit stats, all counted from my 357 low on 13 Nov 2026.
 

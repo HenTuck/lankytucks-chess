@@ -544,7 +544,7 @@ function finishAnalysis(g) {
   cache.delete(g.id);
   if (RV.g && RV.g.id === g.id) { RV.rv = review(RV.g); renderHead(); buildMoves(); buildSummary(); render(); }
   else review(g);
-  saveSums(); L.renderTable(); drawAcc();
+  saveSums(); L.renderTable(); drawAcc(); analysed();
 }
 function queueMissing() { if (anLoaded) L.games.slice().reverse().forEach(g => wantAnalysis(g, false)); }
 
@@ -638,7 +638,7 @@ function warm() {
 }
 
 /* ---------- views ---------- */
-const VIEWS = ['review', 'openings', 'progress', 'games'];
+const VIEWS = ['review', 'puzzles', 'openings', 'progress', 'games'];
 function route() {
   const h = decodeURIComponent(location.hash.slice(1));
   const gid = h.startsWith('game-') ? h.slice(5) : null, v = gid ? 'review' : VIEWS.includes(h) ? h : 'review';
@@ -652,15 +652,20 @@ function route() {
     if (gid) window.scrollTo({ top: 0 });
   }
   if (v === 'openings') requestAnimationFrame(() => L.cgRedraw());
+  if (v === 'puzzles' && window.PUZZLES) window.PUZZLES.enter();
 }
 window.addEventListener('hashchange', route);
 
 window.REVIEW = {
   pendingPly: null,
   summary(g) { const s = sumOf(g); return s ? { acc: s.acc, mine: s.counts[g.c] } : null; },
-  refresh() { fillSelect(); warm(); route(); queueMissing(); }
+  refresh() { fillSelect(); warm(); route(); queueMissing(); },
+  get loaded() { return anLoaded; },
+  openAt(id, ply) { REVIEW.pendingPly = ply; if (RV.g && RV.g.id === id) RV.g = null; location.hash = '#game-' + id; },
+  kit: { anOf, Engine, winFor, mateFor, fmt, toRec, terminalRec, playUci, line, lineText, moveNo, CLS }
 };
+const analysed = () => window.dispatchEvent(new Event('lt-analysis'));
 fillSelect(); route();
-const afterLoad = () => { anLoaded = true; cache.clear(); warm(); if (RV.g) { const cur = RV.cur; REVIEW.pendingPly = cur; open(RV.g); } queueMissing(); };
+const afterLoad = () => { anLoaded = true; cache.clear(); warm(); if (RV.g) { const cur = RV.cur; REVIEW.pendingPly = cur; open(RV.g); } queueMissing(); analysed(); };
 fetch('analysis.json?v=' + encodeURIComponent(window.GAMES_UPDATED || '')).then(r => r.json()).then(d => { AN = d; afterLoad(); }).catch(afterLoad);
 }
