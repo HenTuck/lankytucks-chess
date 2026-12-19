@@ -287,6 +287,22 @@ function renderTop() {
 }
 
 /* ---------- charts ---------- */
+// smooth curve through the points that never overshoots them (monotone cubic, Fritsch-Carlson)
+function svgCurve(pts) {
+  const n = pts.length; if (n < 3) return svgLine(pts);
+  const dx = [], sl = [], t = [];
+  for (let i = 0; i < n - 1; i++) { dx[i] = pts[i + 1][0] - pts[i][0]; sl[i] = (pts[i + 1][1] - pts[i][1]) / dx[i]; }
+  t[0] = sl[0]; t[n - 1] = sl[n - 2];
+  for (let i = 1; i < n - 1; i++) t[i] = sl[i - 1] * sl[i] <= 0 ? 0 : 3 * (dx[i - 1] + dx[i]) / ((2 * dx[i] + dx[i - 1]) / sl[i - 1] + (dx[i] + 2 * dx[i - 1]) / sl[i]);
+  let s = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < n - 1; i++) { const h = dx[i] / 3; s += `C${(pts[i][0] + h).toFixed(1)},${(pts[i][1] + t[i] * h).toFixed(1)} ${(pts[i + 1][0] - h).toFixed(1)},${(pts[i + 1][1] - t[i + 1] * h).toFixed(1)} ${pts[i + 1][0].toFixed(1)},${pts[i + 1][1].toFixed(1)}`; }
+  return s;
+}
+// centred moving average; the window shrinks evenly near the ends, so the first and last points are your real ratings
+const TREND_HALF = 4;
+function trend(v) { return v.map((_, i) => { const h = Math.min(TREND_HALF, i, v.length - 1 - i); let a = 0; for (let k = i - h; k <= i + h; k++) a += v[k]; return a / (2 * h + 1); }); }
+let rMode = loadRMode();
+function loadRMode() { try { return localStorage.getItem('lt-rline') === 'all' ? 'all' : 'trend'; } catch (e) { return 'trend'; } }
 function svgLine(pts) { return pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(''); }
 const rsvg = $('#rsvg');
 function drawRating() {
@@ -300,7 +316,11 @@ function drawRating() {
   for (let v = lo; v <= hi; v += (hi - lo > 300 ? 100 : 50)) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
   const nt = small ? 3 : 6;
   for (let k = 0; k < nt; k++) { const i = Math.round(k * (d.length - 1) / (nt - 1)); const lab = new Date(d[i].t * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); s += `<text x="${x(i)}" y="${H - 10}" text-anchor="${k === 0 ? 'start' : k === nt - 1 ? 'end' : 'middle'}">${esc(lab)}</text>`; }
-  s += `<path d="${svgLine(d.map((g, i) => [x(i), y(g.me)]))}" fill="none" stroke="#21b35b" stroke-width="${small ? 2.2 : 3}" stroke-linejoin="round" stroke-linecap="round"/>`;
+  const raw = svgLine(d.map((g, i) => [x(i), y(g.me)]));
+  if (rMode === 'trend') {
+    s += `<path d="${raw}" fill="none" stroke="var(--mute)" stroke-opacity=".35" stroke-width="1.2" stroke-linejoin="round"/>`;
+    s += `<path d="${svgCurve(trend(vals).map((v, i) => [x(i), y(v)]))}" fill="none" stroke="#21b35b" stroke-width="${small ? 2.6 : 3.2}" stroke-linecap="round"/>`;
+  } else s += `<path d="${raw}" fill="none" stroke="#21b35b" stroke-width="${small ? 2.2 : 3}" stroke-linejoin="round" stroke-linecap="round"/>`;
   const iLo = vals.indexOf(Math.min(...vals)), iHi = vals.indexOf(Math.max(...vals)), iN = d.length - 1;
   const tag = (i, t, below) => { const tx = Math.min(Math.max(x(i), m.l + 30), W - m.r - 30); return `<text x="${tx}" y="${y(d[i].me) + (below ? 18 : -10)}" text-anchor="middle" style="fill:var(--ink);font-weight:600">${esc(t)}</text>`; };
   const atHigh = d[iHi].me === d[iN].me;
@@ -308,8 +328,10 @@ function drawRating() {
   rsvg.innerHTML = s;
   const first = d[0].me, last = d[iN].me;
   $('#rtitle').textContent = `Rating ${last}, ${last >= first ? 'up' : 'down'} ${Math.abs(last - first)} since your low on ${new Date(d[0].t * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
-  $('#rsub').textContent = `${d.length} rated 10 min games since you started working on your chess.`;
+  $('#rsub').textContent = `${d.length} rated 10 min games since you started working on your chess.` + (rMode === 'trend' ? ` Green line: average of the ${2 * TREND_HALF + 1} games around each point. Faint line: every game.` : '');
+  document.querySelectorAll('[data-rs]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.rs === rMode)));
 }
+document.querySelectorAll('[data-rs]').forEach(b => b.addEventListener('click', () => { rMode = b.dataset.rs; try { localStorage.setItem('lt-rline', rMode); } catch (e) {} drawRating(); }));
 const rRO = new ResizeObserver(drawRating); rRO.observe(rsvg);
 
 const csvg = $('#csvg');
