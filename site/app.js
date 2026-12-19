@@ -300,9 +300,7 @@ function drawRating() {
   for (let v = lo; v <= hi; v += (hi - lo > 300 ? 100 : 50)) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
   const nt = small ? 3 : 6;
   for (let k = 0; k < nt; k++) { const i = Math.round(k * (d.length - 1) / (nt - 1)); const lab = new Date(d[i].t * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); s += `<text x="${x(i)}" y="${H - 10}" text-anchor="${k === 0 ? 'start' : k === nt - 1 ? 'end' : 'middle'}">${esc(lab)}</text>`; }
-  s += `<path d="${svgLine(d.map((g, i) => [x(i), y(g.me)]))}" fill="none" stroke="var(--felt2)" stroke-width="${small ? 1.4 : 2.5}" stroke-linejoin="round"/>`;
-  const dotR = Math.max(2.3, Math.min(3, (W - m.l - m.r) / d.length * 0.45));
-  s += d.map((g, i) => `<circle cx="${x(i)}" cy="${y(g.me)}" r="${dotR.toFixed(1)}" fill="${g.r === 'W' ? 'var(--good)' : g.r === 'L' ? 'var(--bad)' : 'var(--mute)'}"><title>${esc(when(g.t))}: ${g.me} (${g.r} vs ${esc(g.on)})</title></circle>`).join('');
+  s += `<path d="${svgLine(d.map((g, i) => [x(i), y(g.me)]))}" fill="none" stroke="#21b35b" stroke-width="${small ? 2.2 : 3}" stroke-linejoin="round" stroke-linecap="round"/>`;
   const iLo = vals.indexOf(Math.min(...vals)), iHi = vals.indexOf(Math.max(...vals)), iN = d.length - 1;
   const tag = (i, t, below) => { const tx = Math.min(Math.max(x(i), m.l + 30), W - m.r - 30); return `<text x="${tx}" y="${y(d[i].me) + (below ? 18 : -10)}" text-anchor="middle" style="fill:var(--ink);font-weight:600">${esc(t)}</text>`; };
   const atHigh = d[iHi].me === d[iN].me;
@@ -310,7 +308,7 @@ function drawRating() {
   rsvg.innerHTML = s;
   const first = d[0].me, last = d[iN].me;
   $('#rtitle').textContent = `Rating ${last}, ${last >= first ? 'up' : 'down'} ${Math.abs(last - first)} since your low on ${new Date(d[0].t * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
-  $('#rsub').textContent = `${d.length} rated 10 min games since you started working on your chess. Dots: green win, orange loss.`;
+  $('#rsub').textContent = `${d.length} rated 10 min games since you started working on your chess.`;
 }
 const rRO = new ResizeObserver(drawRating); rRO.observe(rsvg);
 
