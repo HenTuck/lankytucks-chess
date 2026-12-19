@@ -118,9 +118,20 @@ function isSac(fen, mv) {
 function review(g) {
   if (cache.has(g.id)) return cache.get(g.id);
   const R = anOf(g); if (!R || R.length < g.san.length + 1) return null;
-  const ch = new Chess(), P = [], book = L.BOOK[g.c], wins = R.map(r => winW(r[0]));
+  const res = build(g, R, false);
+  cache.set(g.id, res);
+  SUMS[g.id] = { s: sigOf(g, R), acc: res.acc, counts: res.counts, lw: res.wins[res.wins.length - 1] }; sumsDirty = true;
+  return res;
+}
+// the moves reviewed so far while Stockfish is still working through a game in this browser
+function partialReview(g) {
+  const R = work.partial[g.id] || L.store.get('lt-anp-' + g.id, null);
+  return R && R.length ? build(g, R, true) : null;
+}
+function build(g, R, partial) {
+  const ch = new Chess(), P = [], book = L.BOOK[g.c], wins = R.map(r => winW(r[0])), n = Math.min(g.san.length, R.length - 1);
   let prevLoss = 0, prevTo = null;
-  for (let i = 0; i < g.san.length; i++) {
+  for (let i = 0; i < n; i++) {
     const fen = ch.fen(), turn = ch.turn(), nLegal = ch.in_check() ? ch.moves().length : 2;
     const mv = ch.move(g.san[i]); if (!mv) break;
     const uci = mv.from + mv.to + (mv.promotion || ''), rec = R[i] || [];
@@ -151,16 +162,13 @@ function review(g) {
     counts[c] = Object.fromEntries(ORDER.map(k => [k, 0]));
     const idx = P.map((p, i) => i).filter(i => P[i].color === c);
     idx.forEach(i => { if (counts[c][P[i].cls] != null) counts[c][P[i].cls]++; });
-    if (!idx.length) { acc[c] = 0; continue; }
+    if (!idx.length || partial) { acc[c] = 0; continue; }
     const a = idx.map(i => moveAcc(P[i].loss)), w = idx.map(i => weights[i]);
     const wm = a.reduce((s, x, j) => s + x * w[j], 0) / w.reduce((s, x) => s + x, 0);
     const hm = a.length / a.reduce((s, x) => s + 1 / Math.max(x, 1), 0);
     acc[c] = (wm + hm) / 2;
   }
-  const res = { g, R, P, wins, acc, counts };
-  cache.set(g.id, res);
-  SUMS[g.id] = { s: sigOf(g, R), acc, counts, lw: wins[wins.length - 1] }; sumsDirty = true;
-  return res;
+  return { g, R, P, wins, acc: partial ? null : acc, counts, partial, done: P.length, len: R.length };
 }
 
 /* ---------- explanations ---------- */
@@ -230,8 +238,12 @@ function render() {
   const movable = RV.mode === 'retry' ? (RV.retry.solved ? undefined : (g.c === 'w' ? 'white' : 'black')) : 'both';
   cg2.set({ fen, orientation: orient(), turnColor: turn === 'w' ? 'white' : 'black', lastMove: lastOf(ch), check: ch.in_check(),
     movable: { color: movable, dests: movable ? destsOf(ch) : new Map() } });
+  decorate(ch);
+}
+function decorate(ch) {
+  const { g, rv } = RV, fen = ch.fen(), turn = ch.turn();
   let shapes = [], badge = null;
-  if (RV.mode === 'review' && rv && RV.cur > 0) {
+  if (RV.mode === 'review' && rv && RV.cur > 0 && rv.P[RV.cur - 1]) {
     const p = rv.P[RV.cur - 1]; badge = p;
     if (BAD.has(p.cls) && p.mine) shapes = arrow(p.fenBefore, rv.R[RV.cur - 1][1], 'green');
   }
@@ -241,7 +253,7 @@ function render() {
   if (RV.mode === 'retry' && RV.retry.hintShown) shapes = arrow(fen, rv.R[RV.cur][1], 'green');
   cg2.setAutoShapes(shapes);
   placeBadge(badge);
-  const score = RV.mode === 'explore' ? (RV.ex.rec ? RV.ex.rec[0] : null) : rv ? rv.R[RV.cur][0] : null;
+  const score = RV.mode === 'explore' ? (RV.ex.rec ? RV.ex.rec[0] : null) : rv && rv.R[RV.cur] ? rv.R[RV.cur][0] : null;
   renderEvalBar(score);
   document.querySelectorAll('#rvMoves button').forEach(b => b.setAttribute('aria-current', String(RV.mode !== 'explore' && +b.dataset.p === RV.cur)));
   const curBtn = $('#rvMoves button[aria-current=true]'); if (curBtn) { const box = $('#rvMoves'); const top = curBtn.offsetTop - box.offsetTop; if (top < box.scrollTop || top > box.scrollTop + box.clientHeight - 40) box.scrollTop = top - box.clientHeight / 2; }
@@ -271,14 +283,14 @@ function drawGraph() {
   const W = gsvg.clientWidth, H = gsvg.clientHeight; const { g, rv } = RV;
   if (!W || !g) return;
   if (!rv) { gsvg.innerHTML = ''; return; }
-  const n = rv.wins.length - 1, x = i => n ? i * W / n : 0, y = w => H * (1 - w / 100);
-  let d = `M0,${H} ` + rv.wins.map((w, i) => `L${x(i).toFixed(1)},${y(w).toFixed(1)}`).join(' ') + ` L${W},${H} Z`;
+  const n = g.san.length, x = i => n ? i * W / n : 0, y = w => H * (1 - w / 100);
+  let d = `M0,${H} ` + rv.wins.map((w, i) => `L${x(i).toFixed(1)},${y(w).toFixed(1)}`).join(' ') + ` L${x(rv.wins.length - 1).toFixed(1)},${H} Z`;
   let s = `<path d="${d}" fill="#f1ede3"/><line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="#8b877b" stroke-dasharray="3 4"/>`;
   rv.P.forEach((p, i) => { if (['blunder', 'mistake', 'missed', 'brilliant', 'great'].includes(p.cls) && (p.mine || ['blunder', 'missed'].includes(p.cls))) s += `<circle cx="${x(i + 1)}" cy="${y(rv.wins[i + 1])}" r="${p.mine ? 4.5 : 3}" fill="${CLS[p.cls].col}" stroke="#fff" stroke-width="${p.mine ? 1.5 : 0}"/>`; });
   if (RV.mode === 'review' || RV.mode === 'retry') s += `<line x1="${x(RV.cur)}" x2="${x(RV.cur)}" y1="0" y2="${H}" stroke="#e7c35a" stroke-width="2"/>`;
   gsvg.innerHTML = s;
 }
-$('#egraph').addEventListener('click', e => { if (!RV.rv) return; const r = gsvg.getBoundingClientRect(); go(Math.round((e.clientX - r.left) / r.width * (RV.rv.wins.length - 1))); });
+$('#egraph').addEventListener('click', e => { if (!RV.rv) return; const r = gsvg.getBoundingClientRect(); go(Math.round((e.clientX - r.left) / r.width * RV.g.san.length)); });
 
 /* ---------- panel ---------- */
 function resultText(g) { const how = L.HOW[g.h] || g.h; return g.r === 'W' ? `You won by ${how}` : g.r === 'L' ? `You lost by ${how}` : `Draw by ${how}`; }
@@ -299,17 +311,19 @@ function renderHead() {
 }
 function buildMoves() {
   const { g, rv } = RV;
-  const cell = i => { const p = rv && rv.P[i], c = p && ICON.has(p.cls) && CLS[p.cls]; return `<button type="button" data-p="${i + 1}" aria-current="false">${c ? `<i style="background:${c.col}" title="${c.name}">${c.sym}</i>` : ''}${esc(g.san[i])}</button>`; };
+  const cell = i => `<button type="button" data-p="${i + 1}" aria-current="false"${rv && !rv.P[i] ? ' class="pend"' : ''}>${icon(rv && rv.P[i])}${esc(g.san[i])}</button>`;
   let h = ''; for (let i = 0; i < g.san.length; i += 2) h += `<span class="no">${i / 2 + 1}.</span>${cell(i)}${i + 1 < g.san.length ? cell(i + 1) : '<span></span>'}`;
   $('#rvMoves').innerHTML = h;
   $('#rvMoves').querySelectorAll('button').forEach(b => b.addEventListener('click', () => go(+b.dataset.p)));
 }
+function icon(p) { const c = p && ICON.has(p.cls) && CLS[p.cls]; return c ? `<i style="background:${c.col}" title="${c.name}">${c.sym}</i>` : ''; }
 function buildSummary() {
   const { g, rv } = RV, opp = g.c === 'w' ? 'b' : 'w';
-  if (!rv) { $('#rvQual').innerHTML = ''; $('#rvKeys').innerHTML = ''; return; }
+  if (!rv) { $('#rvQual').innerHTML = ''; $('#rvKeys').innerHTML = ''; buildSummary.sig = null; return; }
   $('#rvQual').innerHTML = `<thead><tr><th>Move</th><th class="n">You</th><th class="n">${esc(g.on)}</th></tr></thead><tbody>` +
     ORDER.filter(k => k !== 'plan' || rv.counts[g.c].plan).map(k => `<tr><td><i style="background:${CLS[k].col}">${CLS[k].sym}</i>${CLS[k].name}</td><td class="n">${rv.counts[g.c][k]}</td><td class="n">${k === 'plan' ? '' : rv.counts[opp][k]}</td></tr>`).join('') + '</tbody>';
   const keys = rv.P.filter(p => (p.mine && ['blunder', 'mistake', 'missed', 'brilliant'].includes(p.cls)) || (!p.mine && p.cls === 'blunder'));
+  const sig = keys.slice(0, 10).map(p => p.i).join(','); if (buildSummary.sig === RV.g.id + sig) return; buildSummary.sig = RV.g.id + sig;
   $('#rvKeys').innerHTML = keys.length ? '<span style="width:100%;font-size:14px;color:#b9c4b4">Key moments: your mistakes and his blunders</span>' + keys.slice(0, 10).map(p => `<button type="button" data-p="${p.i + 1}"><b style="color:${CLS[p.cls].col}">${CLS[p.cls].sym}</b> ${esc(moveNo(p.i))} ${esc(p.san)}${p.mine ? '' : ' (him)'}</button>`).join('') : '';
   $('#rvKeys').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { go(+b.dataset.p); if (innerWidth > 900) $('#review').scrollIntoView({ block: 'start' }); }));
 }
@@ -346,6 +360,20 @@ function renderCoach() {
     return;
   }
   const mist = myMistakes();
+  if (rv.partial && (RV.cur === 0 || RV.cur - 1 >= rv.done)) {
+    const n = g.san.length + 1, done = rv.R.length;
+    if (work.failed) {
+      say.innerHTML = `<p class="cls">Stockfish stopped</p><p>It reviewed ${rv.done} of ${g.san.length} moves before the engine failed in this browser. The hourly update on GitHub will add the rest.</p>`;
+      acts([['Try again', () => { work.failed = false; wantAnalysis(g, true); renderCoach(); }], ...(RV.cur === 0 && rv.done ? [['Start review', () => go(1), true]] : [])]);
+      return;
+    }
+    const k = RV.cur - 1;
+    say.innerHTML = (RV.cur === 0 ? `<p class="cls">Stockfish is reviewing this game…</p>` : `<p class="cls">${esc(moveNo(k))} ${esc(g.san[k])}</p><p>Not reviewed yet: Stockfish is working through the moves in order.</p>`)
+      + `<p id="anTxt">${done} of ${n} positions</p><div class="progress" id="anProg"><i style="width:${done / n * 100}%"></i></div>`
+      + (RV.cur === 0 ? `<p class="ev">${rv.done ? `The first ${rv.done} moves are ready, so you can start now; the rest fill in as you go.` : 'Moves appear here as soon as they are reviewed.'}</p>` : '');
+    acts(RV.cur === 0 && rv.done ? [['Start review', () => go(1)]] : []);
+    return;
+  }
   if (RV.cur === 0) {
     const note = endNote(rv);
     say.innerHTML = `<p class="cls">${esc(resultText(g))}</p><p>Your accuracy ${rv.acc[g.c].toFixed(1)}, his ${rv.acc[g.c === 'w' ? 'b' : 'w'].toFixed(1)}. You made ${rv.counts[g.c].blunder} blunder${rv.counts[g.c].blunder === 1 ? '' : 's'} and ${rv.counts[g.c].mistake} mistake${rv.counts[g.c].mistake === 1 ? '' : 's'}${rv.counts[g.c].missed ? `, and missed ${rv.counts[g.c].missed} chance${rv.counts[g.c].missed === 1 ? '' : 's'}` : ''}.</p>${note ? `<p>${esc(note)}</p>` : ''}<p class="ev">Step through with ▶ or the arrow keys, click the graph, or jump to a key moment.</p>${nextHint()}`;
@@ -396,7 +424,7 @@ async function showWhy(k) {
     const job = await Promise.race([Engine.analyse(w.fen, { depth: 16 }), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 3500))]);
     if (job.lines[0] && job.lines[0].pv.length > pv.split(' ').length && (w.kind !== 'missed' || job.lines[0].pv[0] === pv.split(' ')[0])) pv = job.lines[0].pv.join(' ');
   } catch (e) {}
-  if (RV.rv !== rv) return;
+  if (!RV.rv || RV.rv.g !== rv.g) return;
   const moves = cutLine(w.fen, pv, w.kind);
   stopLine();
   RV.mode = 'line';
@@ -526,14 +554,32 @@ async function pump() {
       const c = new Chess(fens[out.length]);
       out.push(c.game_over() ? terminalRec(c) : toRec(await Engine.analyse(fens[out.length], { depth: 13, multipv: 2 })));
       if (out.length % 5 === 0) L.store.set('lt-anp-' + g.id, out);
-      if (RV.g && RV.g.id === g.id && !RV.rv) {
+      if (RV.g && RV.g.id === g.id && (!RV.rv || RV.rv.partial)) {
         const pi = $('#anProg i'), t = $('#anTxt');
         if (pi) pi.style.width = `${out.length / fens.length * 100}%`;
         if (t) t.textContent = `${out.length} of ${fens.length} positions`;
+        livePartial();
       }
     }
-  } catch (e) { work.failed = true; if (RV.g && !RV.rv) renderCoach(); }
+  } catch (e) { work.failed = true; if (RV.g && (!RV.rv || RV.rv.partial)) renderCoach(); }
   finally { work.busy = false; }
+}
+// show reviewed moves as they arrive (at most twice a second), without touching the board or anything being clicked
+let liveTimer = null, liveAt = 0;
+function livePartial() {
+  if (liveTimer) return;
+  liveTimer = setTimeout(() => { liveTimer = null; liveAt = performance.now(); refreshPartial(); }, Math.max(0, 500 - (performance.now() - liveAt)));
+}
+function refreshPartial() {
+  const g = RV.g; if (!g || (RV.rv && !RV.rv.partial)) return;
+  const old = RV.rv, rv = partialReview(g); if (!rv || (old && rv.len === old.len)) return;
+  RV.rv = rv;
+  const was = old ? old.done : 0;
+  for (let i = was; i < rv.done; i++) { const b = $(`#rvMoves button[data-p="${i + 1}"]`); if (b) { b.classList.remove('pend'); b.insertAdjacentHTML('afterbegin', icon(rv.P[i])); } }
+  if (!old) buildMoves();
+  buildSummary();
+  if (RV.mode === 'review' && (!old || RV.cur === 0 || RV.cur - 1 >= was || RV.cur >= old.len - 1)) decorate(posAt(RV.cur));
+  else drawGraph();
 }
 function finishAnalysis(g) {
   L.store.set('lt-an-' + g.id, work.partial[g.id]);
@@ -542,7 +588,7 @@ function finishAnalysis(g) {
   work.list = work.list.filter(x => x.id !== g.id);
   if (work.focus === g.id) work.focus = null;
   cache.delete(g.id);
-  if (RV.g && RV.g.id === g.id) { RV.rv = review(RV.g); renderHead(); buildMoves(); buildSummary(); render(); }
+  if (RV.g && RV.g.id === g.id) { RV.rv = review(RV.g); renderHead(); buildMoves(); buildSummary(); if (RV.mode === 'review') decorate(posAt(RV.cur)); else render(); }
   else review(g);
   saveSums(); L.renderTable(); drawAcc(); analysed();
 }
@@ -568,11 +614,11 @@ function fillSelect() {
   if (RV.g) $('#rvSelect').value = RV.g.id;
 }
 function open(g) {
-  RV.g = g; RV.rv = review(g); RV.mode = 'review'; RV.flip = false;
+  RV.g = g; RV.rv = review(g) || partialReview(g); RV.mode = 'review'; RV.flip = false;
   RV.cur = REVIEW.pendingPly != null ? Math.min(REVIEW.pendingPly, g.san.length) : 0; REVIEW.pendingPly = null;
   $('#rvSelect').value = g.id;
   renderHead(); buildMoves(); buildSummary(); render();
-  if (!RV.rv && anLoaded) wantAnalysis(g, true);
+  if ((!RV.rv || RV.rv.partial) && anLoaded) wantAnalysis(g, true);
 }
 function stepGame(dir) { const gs = L.games.slice().reverse(); const i = gs.findIndex(x => RV.g && x.id === RV.g.id); const g = gs[i + dir]; if (g) location.hash = '#game-' + g.id; }
 $('#rvSelect').addEventListener('change', e => { location.hash = '#game-' + e.target.value; });
