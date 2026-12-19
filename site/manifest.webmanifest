@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "LankyTucks 10 min",
-  "short_name": "LankyTucks",
+  "name": "Chess Review",
+  "short_name": "Chess Review",
   "description": "Review your 10 minute chess games, puzzles from your own mistakes, and your London openings.",
   "start_url": "./",
   "scope": "./",

@@ -1,4 +1,4 @@
-# LankyTucks · 10 min
+# Chess Review
 
 **Live site: https://hentuck.github.io/lankytucks-chess/**
 
